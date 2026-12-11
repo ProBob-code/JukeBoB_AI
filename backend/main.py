@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -80,6 +80,20 @@ class SongRequest(BaseModel):
 class Vote(BaseModel):
     session_id: str
     request_id: str
+    voter_name: Optional[str] = None
+
+class BoostRequest(BaseModel):
+    session_id: str
+    request_id: str
+    amount: float
+    booster_name: str
+
+class Reaction(BaseModel):
+    emoji: str
+    name: str = "Guest"
+
+ALLOWED_REACTIONS = {"🔥", "❤️", "🙌", "💃", "🎉", "😴"}
+VIP_THRESHOLD = 10.0
 
 class TipRequest(BaseModel):
     session_id: str
@@ -109,8 +123,34 @@ class PaymentCheckout(BaseModel):
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode()).hexdigest()
 
+def public_session(session: dict) -> dict:
+    """Session data safe to send to clients (no password hash)."""
+    return {k: v for k, v in session.items() if k != "password_hash"}
+
+def build_join_url(http_request: Request, session_id: str) -> str:
+    """Link that opens the app with the join form pre-filled.
+    REPLIT_DEV_DOMAIN (or PUBLIC_BASE_URL) overrides the host the request came in on."""
+    base = os.getenv("PUBLIC_BASE_URL")
+    if not base and os.getenv("REPLIT_DEV_DOMAIN"):
+        base = f"https://{os.getenv('REPLIT_DEV_DOMAIN')}"
+    if not base:
+        base = str(http_request.base_url).rstrip("/")
+    return f"{base.rstrip('/')}/?join={session_id}"
+
+def make_qr_base64(data: str) -> str:
+    img = qrcode.make(data)
+    buffered = BytesIO()
+    img.save(buffered, format="PNG")
+    return base64.b64encode(buffered.getvalue()).decode()
+
+def current_hype(session: dict) -> float:
+    """Hype score 0-100 that decays by half every 30 seconds since the last reaction."""
+    hype = session.get("hype", {"score": 0.0, "updated": datetime.now().isoformat()})
+    elapsed = (datetime.now() - datetime.fromisoformat(hype["updated"])).total_seconds()
+    return round(hype["score"] * (0.5 ** (elapsed / 30)), 1)
+
 @app.post("/api/sessions/create")
-async def create_session(session: PartySession):
+async def create_session(session: PartySession, http_request: Request):
     session_id = str(uuid.uuid4())[:8].upper()
     party_sessions[session_id] = {
         "id": session_id,
@@ -121,30 +161,29 @@ async def create_session(session: PartySession):
         "active": True,
         "mode": "voting",
         "participants": [],
-        "tips_by_member": {}
+        "tips_by_member": {},
+        "artist_earnings": 0.0,
+        "now_playing": None,
+        "hype": {"score": 0.0, "updated": datetime.now().isoformat()},
+        "reaction_counts": {},
     }
     song_requests[session_id] = []
     ai_dj_agents[session_id] = AIDJAgent()
-    
-    qr_data = f"{os.getenv('REPLIT_DEV_DOMAIN', 'localhost:5000')}/join/{session_id}"
-    img = qrcode.make(qr_data)
-    
-    buffered = BytesIO()
-    img.save(buffered, format="PNG")
-    qr_base64 = base64.b64encode(buffered.getvalue()).decode()
-    
+
+    join_url = build_join_url(http_request, session_id)
+
     return {
         "session_id": session_id,
-        "qr_code": qr_base64,
-        "join_url": qr_data,
-        "session": party_sessions[session_id]
+        "qr_code": make_qr_base64(join_url),
+        "join_url": join_url,
+        "session": public_session(party_sessions[session_id])
     }
 
 @app.get("/api/sessions/{session_id}")
 async def get_session(session_id: str):
     if session_id not in party_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    return party_sessions[session_id]
+    return public_session(party_sessions[session_id])
 
 class JoinSession(BaseModel):
     guest_name: str
@@ -169,60 +208,92 @@ async def join_session(session_id: str, join_data: JoinSession):
         "type": "user_joined",
         "user": join_data.guest_name
     }, session_id)
-    
-    return session
+
+    return public_session(session)
 
 @app.post("/api/sessions/{session_id}/resume")
-async def resume_session(session_id: str, resume_data: ResumeSession):
+async def resume_session(session_id: str, resume_data: ResumeSession, http_request: Request):
     if session_id not in party_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     session = party_sessions[session_id]
     if hash_password(resume_data.password) != session["password_hash"]:
         raise HTTPException(status_code=401, detail="Invalid password")
-    
-    # Generate QR code again
-    qr_data = f"{os.getenv('REPLIT_DEV_DOMAIN', 'localhost:5000')}/join/{session_id}"
-    img = qrcode.make(qr_data)
-    buffered = BytesIO()
-    img.save(buffered, format="PNG")
-    qr_base64 = base64.b64encode(buffered.getvalue()).decode()
-    
+
+    join_url = build_join_url(http_request, session_id)
+
     # Determine user role based on artist_id
     user_role = {"name": session["artist_id"], "role": "host"} if resume_data.password else {"name": "Guest", "role": "guest"}
-    
+
     return {
-        "session": session,
-        "qr_code": qr_base64,
+        "session": public_session(session),
+        "qr_code": make_qr_base64(join_url),
+        "join_url": join_url,
         "user_role": user_role
     }
+
+def find_request(session_id: str, request_id: str) -> dict:
+    if session_id not in song_requests:
+        raise HTTPException(status_code=404, detail="Session not found")
+    request = next((r for r in song_requests[session_id] if r["id"] == request_id), None)
+    if not request:
+        raise HTTPException(status_code=404, detail="Request not found")
+    return request
+
+def add_tip(session: dict, request: dict, tipper: str, amount: float):
+    """Record a (simulated) guest payment: held in escrow until the song is played."""
+    request["tip_amount"] = request.get("tip_amount", 0) + amount
+    request["tip_escrow"] = request.get("tip_escrow", 0) + amount
+    session["tips_by_member"][tipper] = session["tips_by_member"].get(tipper, 0) + amount
 
 @app.post("/api/requests/submit")
 async def submit_request(request: SongRequest):
     if request.session_id not in party_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+    if request.tip_amount < 0:
+        raise HTTPException(status_code=400, detail="Tip cannot be negative")
+    if not request.song_name.strip():
+        raise HTTPException(status_code=400, detail="Song name is required")
+
+    session = party_sessions[request.session_id]
+    session["requests_by_member"] = session.get("requests_by_member", {})
+    session["requests_by_member"][request.requester_name] = session["requests_by_member"].get(request.requester_name, 0) + 1
+
+    # Duplicate detection: same song already waiting in the queue -> merge into it
+    def norm(s: str) -> str:
+        return " ".join(s.lower().split())
+    existing = next((r for r in song_requests[request.session_id]
+                     if r["status"] == "queued"
+                     and norm(r["song_name"]) == norm(request.song_name)
+                     and norm(r["artist"]) == norm(request.artist)), None)
+    if existing:
+        if request.requester_name not in existing["voters"]:
+            existing["voters"].append(request.requester_name)
+            existing["votes"] += 1
+        if request.tip_amount > 0:
+            add_tip(session, existing, request.requester_name, request.tip_amount)
+        await manager.broadcast({"type": "queue_update", "request": existing}, request.session_id)
+        return {"request_id": existing["id"], "request": existing, "merged": True}
+
     request_id = str(uuid.uuid4())
     song_request = {
         "id": request_id,
-        "song_name": request.song_name,
-        "artist": request.artist,
+        "song_name": request.song_name.strip(),
+        "artist": request.artist.strip(),
         "requester_name": request.requester_name,
-        "tip_amount": request.tip_amount,
+        "tip_amount": 0.0,
+        "tip_escrow": 0.0,
         "votes": 0,
         "voters": [],
-        "status": "queued",  # Changed from "pending" to "queued" - songs go directly to queue
+        "boosters": [],
+        "status": "queued",  # songs go straight to the queue; votes reorder the regular queue
         "created_at": datetime.now().isoformat()
     }
-    
-    # Track tips by member
-    session = party_sessions[request.session_id]
-    if request.requester_name not in session["tips_by_member"]:
-        session["tips_by_member"][request.requester_name] = 0
-    session["tips_by_member"][request.requester_name] += request.tip_amount
-    
+    if request.tip_amount > 0:
+        add_tip(session, song_request, request.requester_name, request.tip_amount)
+
     song_requests[request.session_id].append(song_request)
-    
+
     # Broadcast to all connected clients
     await manager.broadcast({
         "type": "new_request",
@@ -280,29 +351,59 @@ async def start_voting_session(session_id: str):
 async def vote_for_request(vote: Vote):
     if vote.session_id not in party_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
-    request = next((r for r in song_requests[vote.session_id] if r["id"] == vote.request_id), None)
-    if not request:
-        raise HTTPException(status_code=404, detail="Request not found")
-    
-    if request["status"] != "pending":
+
+    request = find_request(vote.session_id, vote.request_id)
+
+    # Songs go straight into the queue as "queued"; "pending" kept for legacy voting rounds
+    if request["status"] not in ("queued", "pending"):
         raise HTTPException(status_code=400, detail="Request is not open for voting")
-    
+
+    if vote.voter_name:
+        if vote.voter_name in request["voters"]:
+            raise HTTPException(status_code=400, detail="You already voted for this song")
+        request["voters"].append(vote.voter_name)
+
     request["votes"] += 1
-    
+
     await manager.broadcast({
         "type": "vote_update",
         "request_id": vote.request_id,
         "votes": request["votes"]
     }, vote.session_id)
-    
+
     return {"success": True, "votes": request["votes"]}
+
+@app.post("/api/requests/boost")
+async def boost_request(boost: BoostRequest):
+    """Guest adds a tip to any queued song to push it up (or into the VIP lane)."""
+    session = party_sessions.get(boost.session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if boost.amount <= 0:
+        raise HTTPException(status_code=400, detail="Boost amount must be positive")
+    request = find_request(boost.session_id, boost.request_id)
+    if request["status"] != "queued":
+        raise HTTPException(status_code=400, detail="Only queued songs can be boosted")
+
+    was_vip = request["tip_amount"] >= VIP_THRESHOLD
+    add_tip(session, request, boost.booster_name, boost.amount)
+    request.setdefault("boosters", []).append({"name": boost.booster_name, "amount": boost.amount})
+    now_vip = request["tip_amount"] >= VIP_THRESHOLD
+
+    await manager.broadcast({
+        "type": "tip_added",
+        "request_id": boost.request_id,
+        "total_tips": request["tip_amount"],
+        "booster": boost.booster_name,
+        "song_name": request["song_name"],
+        "promoted_to_vip": now_vip and not was_vip
+    }, boost.session_id)
+
+    return {"success": True, "total_tips": request["tip_amount"], "promoted_to_vip": now_vip and not was_vip}
 
 @app.post("/api/requests/tip")
 async def tip_request(tip: TipRequest):
-    request = next((r for r in song_requests[tip.session_id] if r["id"] == tip.request_id), None)
-    if not request:
-        raise HTTPException(status_code=404, detail="Request not found")
+    request = find_request(tip.session_id, tip.request_id)
     
     session = party_sessions.get(tip.session_id)
     if not session:
@@ -328,10 +429,7 @@ async def tip_request(tip: TipRequest):
     if artist_id not in user_wallets:
         user_wallets[artist_id] = {"balance": 0.0, "transactions": []}
     
-    request["tip_amount"] += tip.amount
-    if "tip_escrow" not in request:
-        request["tip_escrow"] = 0
-    request["tip_escrow"] += tip.amount
+    add_tip(session, request, requester_id, tip.amount)
     
     await manager.broadcast({
         "type": "tip_added",
@@ -343,18 +441,25 @@ async def tip_request(tip: TipRequest):
 
 @app.post("/api/requests/{request_id}/complete")
 async def complete_request(request_id: str, session_id: str):
-    request = next((r for r in song_requests[session_id] if r["id"] == request_id), None)
-    if not request:
-        raise HTTPException(status_code=404, detail="Request not found")
-    
+    """Host plays the song: it becomes Now Playing and its escrowed tips are released to the host."""
+    request = find_request(session_id, request_id)
+    if request["status"] != "queued":
+        raise HTTPException(status_code=400, detail="Song is not in the queue")
+
     request["status"] = "completed"
-    
+    request["played_at"] = datetime.now().isoformat()
+
     session = party_sessions.get(session_id)
+    if session:
+        session["now_playing"] = request
+        session["hype"] = {"score": 0.0, "updated": datetime.now().isoformat()}
+        session["reaction_counts"] = {}
+
     if session and request.get("tip_escrow", 0) > 0:
         artist_id = session["artist_id"]
         if artist_id not in user_wallets:
             user_wallets[artist_id] = {"balance": 0.0, "transactions": []}
-        
+
         tip_amount = request["tip_escrow"]
         user_wallets[artist_id]["balance"] += tip_amount
         user_wallets[artist_id]["transactions"].append({
@@ -364,27 +469,32 @@ async def complete_request(request_id: str, session_id: str):
             "from": request["requester_name"],
             "timestamp": datetime.now().isoformat()
         })
+        # Released tips become payable at checkout
+        session["artist_earnings"] = session.get("artist_earnings", 0) + tip_amount
+        session["lifetime_earnings"] = session.get("lifetime_earnings", 0) + tip_amount
         request["tip_escrow"] = 0
-    
+
     await manager.broadcast({
         "type": "request_completed",
-        "request_id": request_id
+        "request_id": request_id,
+        "now_playing": request
     }, session_id)
-    
-    return {"success": True}
+
+    return {"success": True, "now_playing": request}
 
 @app.post("/api/requests/{request_id}/skip")
 async def skip_request(request_id: str, session_id: str):
-    request = next((r for r in song_requests[session_id] if r["id"] == request_id), None)
-    if not request:
-        raise HTTPException(status_code=404, detail="Request not found")
-    
+    request = find_request(session_id, request_id)
+    if request["status"] != "queued":
+        raise HTTPException(status_code=400, detail="Song is not in the queue")
+
     request["status"] = "skipped"
     
     if request.get("tip_escrow", 0) > 0:
+        # Simulated refund: tips go back to whoever paid them
+        tip_amount = request["tip_escrow"]
         requester_id = request["requester_name"]
         if requester_id in user_wallets:
-            tip_amount = request["tip_escrow"]
             user_wallets[requester_id]["balance"] += tip_amount
             user_wallets[requester_id]["transactions"].append({
                 "type": "tip_refund",
@@ -392,43 +502,86 @@ async def skip_request(request_id: str, session_id: str):
                 "request_id": request_id,
                 "timestamp": datetime.now().isoformat()
             })
-            request["tip_escrow"] = 0
+        request["refunded"] = tip_amount
+        request["tip_escrow"] = 0
     
     await manager.broadcast({
         "type": "request_skipped",
         "request_id": request_id
     }, session_id)
     
-    return {"success": True}
+    return {"success": True, "refunded": request.get("refunded", 0)}
+
+def ordered_queue(session_id: str) -> List[dict]:
+    """VIP lane (tips >= ₹10) by tip desc, then the crowd lane by votes desc, then request time."""
+    queued = [r for r in song_requests.get(session_id, []) if r["status"] == "queued"]
+    vip = sorted([r for r in queued if r.get("tip_amount", 0) >= VIP_THRESHOLD],
+                 key=lambda r: (-r.get("tip_amount", 0), r["created_at"]))
+    regular = sorted([r for r in queued if r.get("tip_amount", 0) < VIP_THRESHOLD],
+                     key=lambda r: (-r.get("votes", 0), r["created_at"]))
+    return vip + regular
 
 @app.get("/api/requests/{session_id}")
 async def get_requests(session_id: str):
     if session_id not in song_requests:
         return []
-    
-    # Segregate VIP and Regular queue songs
-    requests = song_requests[session_id]
-    queued_songs = [r for r in requests if r["status"] == "queued"]
-    
-    # VIP songs: tips >= ₹10, sorted by tip amount (highest first)
-    vip_songs = sorted(
-        [r for r in queued_songs if r.get("tip_amount", 0) >= 10],
-        key=lambda x: x.get("tip_amount", 0),
-        reverse=True
-    )
-    
-    # Regular songs: tips < ₹10, kept in submission order (by created_at)
-    regular_songs = [r for r in queued_songs if r.get("tip_amount", 0) < 10]
-    # Regular songs maintain their submission order (no sorting needed since they're already in order)
-    
-    # Combine: VIP songs first, then Regular songs
-    all_queued = vip_songs + regular_songs
-    
-    # Get other statuses (completed, skipped, etc.)
-    other = [r for r in requests if r["status"] != "queued"]
-    
-    # Return all requests with VIP prioritized in queue
-    return all_queued + other
+    other = [r for r in song_requests[session_id] if r["status"] != "queued"]
+    # Most recently played first for history
+    other.sort(key=lambda r: r.get("played_at") or r["created_at"], reverse=True)
+    return ordered_queue(session_id) + other
+
+@app.post("/api/sessions/{session_id}/react")
+async def react_to_now_playing(session_id: str, reaction: Reaction):
+    """Live emoji reaction to the song that's playing; feeds the hype meter."""
+    session = party_sessions.get(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if reaction.emoji not in ALLOWED_REACTIONS:
+        raise HTTPException(status_code=400, detail="Unsupported reaction")
+    if not session.get("now_playing"):
+        raise HTTPException(status_code=400, detail="Nothing is playing yet")
+
+    weight = -6 if reaction.emoji == "😴" else 4
+    score = max(0.0, min(100.0, current_hype(session) + weight))
+    session["hype"] = {"score": score, "updated": datetime.now().isoformat()}
+    counts = session.setdefault("reaction_counts", {})
+    counts[reaction.emoji] = counts.get(reaction.emoji, 0) + 1
+
+    await manager.broadcast({
+        "type": "reaction",
+        "emoji": reaction.emoji,
+        "name": reaction.name,
+        "hype": score,
+        "counts": counts
+    }, session_id)
+    return {"success": True, "hype": score, "counts": counts}
+
+@app.get("/api/sessions/{session_id}/stats")
+async def session_stats(session_id: str):
+    """Live party stats: now playing, hype, leaderboards and host earnings."""
+    session = party_sessions.get(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    reqs = song_requests.get(session_id, [])
+    top_tippers = sorted(({"name": n, "amount": round(a, 2)} for n, a in session["tips_by_member"].items() if a > 0),
+                         key=lambda x: -x["amount"])[:5]
+    top_requesters = sorted(({"name": n, "count": c} for n, c in session.get("requests_by_member", {}).items()),
+                            key=lambda x: -x["count"])[:5]
+    pending_escrow = sum(r.get("tip_escrow", 0) for r in reqs if r["status"] == "queued")
+    return {
+        "now_playing": session.get("now_playing"),
+        "hype": current_hype(session),
+        "reaction_counts": session.get("reaction_counts", {}),
+        "queue_length": len(ordered_queue(session_id)),
+        "played_count": sum(1 for r in reqs if r["status"] == "completed"),
+        "guest_count": len(session["participants"]),
+        "top_tippers": top_tippers,
+        "top_requesters": top_requesters,
+        "earnings_available": round(session.get("artist_earnings", 0), 2),
+        "earnings_lifetime": round(session.get("lifetime_earnings", 0), 2),
+        "tips_in_escrow": round(pending_escrow, 2),
+        "vip_threshold": VIP_THRESHOLD,
+    }
 
 @app.websocket("/ws/{session_id}")
 async def websocket_endpoint(websocket: WebSocket, session_id: str):
@@ -528,9 +681,11 @@ async def enable_ai_dj(session_id: str):
     
     party_sessions[session_id]["mode"] = "ai_dj"
     
-    pending_requests = [r for r in song_requests[session_id] if r["status"] == "pending"]
-    for req in pending_requests:
-        ai_dj_agents[session_id].add_to_playlist(req)
+    agent = ai_dj_agents[session_id]
+    already = {t.get("id") for t in agent.current_playlist}
+    for req in ordered_queue(session_id):
+        if req["id"] not in already:
+            agent.add_to_playlist(req)
     
     await manager.broadcast({
         "type": "ai_dj_enabled",
@@ -631,6 +786,13 @@ async def join_game_room(room_code: str, join_data: JoinGameRoom):
     }, room_code)
     
     return {"success": True, "room": room}
+
+@app.get("/api/games/approved")
+async def get_games_approved():
+    """Get approved games for the live app.
+    Declared before /api/games/{room_code} so that route doesn't swallow it."""
+    from admin import get_approved_games
+    return {"games": get_approved_games()}
 
 @app.get("/api/games/{room_code}")
 async def get_game_room(room_code: str):
@@ -1125,10 +1287,6 @@ async def get_wtpt_approved_events(city: Optional[str] = None):
     """Get approved and non-expired events for the live app"""
     return {"events": get_approved_events(city)}
 
-@app.get("/api/games/approved")
-async def get_games_approved():
-    """Get approved games for the live app"""
-    return {"games": get_approved_games()}
 
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles as BaseStaticFiles

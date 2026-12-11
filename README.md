@@ -30,7 +30,7 @@
 | Feature | Description |
 |---------|-------------|
 | 🎵 **Smart Jukebox** | Crowd-controlled music with VIP/Regular queue system and real-time tipping |
-| 🎮 **Games Hub** | Multiplayer games (Tic Tac Toe) with WebSocket real-time sync |
+| 🎸 **JAM Studio** | Record a chord progression → detects tempo, key, chords, genre & feel → generates a drum/bass/keys loop to jam over |
 | 🎧 **AI DJ Studio** | Dual turntable mixing interface with auto-crossfade |
 | 💰 **Payment System** | Tip-based monetization with 5% platform fee |
 | 📱 **Cross-Platform** | Web + Flutter mobile apps for iOS, Android, and Desktop |
@@ -146,14 +146,20 @@ Guest Request → Tip Amount Check → Queue Assignment → DJ Plays → Tip Rel
 - 📊 Real-time stats and analytics
 - 💸 5% platform fee on payouts
 
-### 2. Games Hub
+### 2. JAM Studio
 
-Real-time multiplayer games with WebSocket synchronization.
+Play 10–30 s of a chord progression (guitar, keys, ukulele…) into the mic, upload a recording, or try a built-in demo riff. JAM then:
 
-| Game | Players | Features |
-|------|---------|----------|
-| ⭕ Tic Tac Toe | 2 | Scoreboard, Leaderboard, Emoji reactions, Rematch |
-| 🎭 Mafia | 5+ | *Coming Soon* |
+| Step | How |
+|------|-----|
+| 🥁 Tempo & beat grid | Noise-floor-aware spectral-flux onsets → autocorrelation with a tempo prior; beat phase locked to low-frequency (downstroke/bass) onsets |
+| 🎼 Chords & key | Peak-picked chromagram per beat, matched against major/minor/7/m7/maj7 templates with a bass-note bonus; repeating loop found by consensus across repetitions (up to 12 bars, e.g. 12-bar blues); key via Krumhansl–Schmuckler profiles; Roman numerals shown |
+| 🎨 Genre & feel | Rule-based scoring from tempo, swing ratio, off-beat accents, strum density, 7th-chord usage and progression shape (I–V–vi–IV, ii–V–I, I–IV–V blues) across Pop, Rock, Lo-fi Hip-hop, House, Funk, Reggae, Blues Shuffle, Jazz and Ballad |
+| 🔁 Beat loop | Web Audio synth drums, bass (incl. walking bass) and keys following your progression; change style, tempo (½×/2×), swing, layers and variations live; export as WAV |
+
+All analysis and synthesis run in the browser (`frontend/jam.js`) — audio never leaves the device. Microphone capture needs HTTPS or `localhost`; otherwise upload a file. Genre detection is heuristic, so the style can be changed with one tap.
+
+> The Games section was removed from the web app. The `/api/games/*` endpoints remain because the Flutter app (`flutter_app/lib/screens/games_screen.dart`) still uses them.
 
 ### 3. AI DJ Studio
 
@@ -185,8 +191,13 @@ Professional-style dual turntable mixing interface.
 | `GET` | `/api/requests/{session_id}` | Get queue (VIP + Regular) |
 | `POST` | `/api/requests/{id}/complete` | Mark song as played |
 | `POST` | `/api/requests/{id}/skip` | Skip song (refund tip) |
-| `POST` | `/api/requests/vote` | Vote for a song |
-| `POST` | `/api/requests/tip` | Add tip to existing request |
+| `POST` | `/api/requests/vote` | Vote 🔥 for a queued song (one vote per `voter_name`; votes order the crowd lane) |
+| `POST` | `/api/requests/boost` | Add a tip to any queued song (can promote it to the VIP lane) |
+| `POST` | `/api/requests/tip` | Add tip to existing request (wallet-based) |
+| `POST` | `/api/sessions/{id}/react` | Live emoji reaction to the current song; drives the hype meter |
+| `GET` | `/api/sessions/{id}/stats` | Now playing, hype, top tippers/requesters, earnings & escrow |
+
+> Requesting a song that's already queued merges into it (adds your vote and tip). Tips are held in escrow until the host plays the song, then become payable at checkout; skipped songs are refunded. The session QR code links to `/?join=<CODE>`, which opens the join form pre-filled.
 
 ### Games
 
@@ -267,7 +278,7 @@ JukeBoB features distinct visual themes for each section:
 | Section | Theme | Primary Colors |
 |---------|-------|----------------|
 | 🎵 Jukebox | Dark Neon | Deep purple, Neon pink/cyan |
-| 🎮 Games | Light Fun | Bright, Playful gradients |
+| 🎸 JAM | Aurora | Hot pink / violet / amber gradients, glass panels |
 | 🎧 AI DJ | Tech | Sleek black, Futuristic blue |
 
 ---
@@ -345,7 +356,7 @@ docker run -p 5000:5000 jukebob-ai
 
 - [ ] 🗄️ Supabase database integration
 - [ ] 💳 Live Stripe/Razorpay payment processing
-- [ ] 🎭 Mafia game implementation
+- [ ] 🎸 JAM: record your own take over the generated loop
 - [ ] 🎵 Advanced AI DJ with beat matching
 - [ ] 🏢 Multi-room venue support
 - [ ] 👤 User authentication & profiles

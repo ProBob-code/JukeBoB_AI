@@ -2,7 +2,6 @@
 let currentSession = null;
 let currentUser = null;
 let ws = null;
-let currentGame = null;
 let deckA = null;
 let deckB = null;
 
@@ -45,15 +44,87 @@ function showJukeboxScreen(screenName) {
     document.getElementById(screenName).classList.add('active');
 }
 
-function showGamesScreen(screenName) {
-    const parent = document.getElementById('games-section');
-    parent.querySelectorAll('.sub-screen').forEach(screen => {
-        screen.classList.remove('active');
-    });
-    document.getElementById(screenName).classList.add('active');
+// ============== JUKEBOX ==============
+
+const VIP_THRESHOLD = 10;
+const REACTIONS = ['🔥', '❤️', '🙌', '💃', '🎉', '😴'];
+let jukeboxJoinUrl = '';
+
+// HTML-escape any user-supplied text before it goes into innerHTML
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
 }
 
-// ============== JUKEBOX ==============
+function formatINR(amount) {
+    return '₹' + Number(amount || 0).toFixed(amount % 1 ? 2 : 0);
+}
+
+function toast(message, type = 'info') {
+    let stack = document.getElementById('toast-stack');
+    if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'toast-stack';
+        document.body.appendChild(stack);
+    }
+    const el = document.createElement('div');
+    el.className = `jb-toast ${type}`;
+    el.textContent = message;
+    stack.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => {
+        el.classList.remove('show');
+        setTimeout(() => el.remove(), 400);
+    }, 3200);
+}
+
+async function api(url, options = {}) {
+    const response = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+    });
+    let data = null;
+    try { data = await response.json(); } catch (_) { /* empty body */ }
+    if (!response.ok) {
+        const detail = data && data.detail;
+        throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status})`);
+    }
+    return data;
+}
+
+function setShareLink(joinUrl, qrBase64) {
+    jukeboxJoinUrl = joinUrl || `${location.origin}/?join=${currentSession}`;
+    document.getElementById('jukebox-qr').src = 'data:image/png;base64,' + qrBase64;
+    const link = document.getElementById('jukebox-share-link');
+    if (link) link.textContent = jukeboxJoinUrl;
+}
+
+async function copyJoinLink() {
+    try {
+        await navigator.clipboard.writeText(jukeboxJoinUrl);
+        toast('Invite link copied — drop it in the group chat! 📲', 'success');
+    } catch (_) {
+        prompt('Copy this invite link:', jukeboxJoinUrl);
+    }
+}
+
+function enterHostDashboard(partyName, sessionCode, joinUrl, qrBase64) {
+    document.getElementById('host-jukebox-name').textContent = partyName;
+    document.getElementById('jukebox-code-display').textContent = sessionCode;
+    setShareLink(joinUrl, qrBase64);
+    connectWebSocket(sessionCode);
+    showJukeboxScreen('host-dashboard');
+    refreshJukebox();
+}
+
+function enterGuestView(partyName, sessionCode) {
+    document.getElementById('guest-jukebox-name').textContent = partyName;
+    document.getElementById('guest-hello').textContent = `You're in, ${currentUser.name}! 🎉`;
+    connectWebSocket(sessionCode);
+    showJukeboxScreen('guest-jukebox');
+    refreshJukebox();
+}
 
 async function createJukebox(event) {
     event.preventDefault();
@@ -63,151 +134,107 @@ async function createJukebox(event) {
     const password = document.getElementById('jukebox-password').value;
 
     try {
-        const response = await fetch('/api/sessions/create', {
+        const data = await api('/api/sessions/create', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: partyName,
-                artist_id: hostName,
-                password: password
-            })
+            body: JSON.stringify({ name: partyName, artist_id: hostName, password })
         });
-
-        const data = await response.json();
         currentSession = data.session_id;
         currentUser = { name: hostName, role: 'host' };
-
-        document.getElementById('host-jukebox-name').textContent = partyName;
-        document.getElementById('jukebox-code-display').textContent = data.session_id;
-        document.getElementById('jukebox-qr').src = 'data:image/png;base64,' + data.qr_code;
-
-        connectWebSocket(data.session_id);
-        showJukeboxScreen('host-dashboard');
-        loadHostRequests();
+        enterHostDashboard(partyName, data.session_id, data.join_url, data.qr_code);
+        toast('Party is live! Share the QR code to get guests in 🎶', 'success');
     } catch (error) {
-        alert('Error creating jukebox: ' + error.message);
+        toast('Could not create jukebox: ' + error.message, 'error');
     }
 }
 
 async function joinJukebox(event) {
     event.preventDefault();
 
-    const sessionCode = document.getElementById('jukebox-code').value.toUpperCase();
-    const guestName = document.getElementById('guest-name-jukebox').value;
+    const sessionCode = document.getElementById('jukebox-code').value.trim().toUpperCase();
+    const guestName = document.getElementById('guest-name-jukebox').value.trim();
     const password = document.getElementById('jukebox-join-password').value;
 
     try {
-        const response = await fetch(`/api/sessions/${sessionCode}/join`, {
+        const session = await api(`/api/sessions/${sessionCode}/join`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                guest_name: guestName,
-                password: password
-            })
+            body: JSON.stringify({ guest_name: guestName, password })
         });
-        if (!response.ok) throw new Error('Session not found or password incorrect');
-
-        const session = await response.json();
         currentSession = sessionCode;
         currentUser = { name: guestName, role: 'guest' };
-
-        document.getElementById('guest-jukebox-name').textContent = session.name;
-
-        connectWebSocket(sessionCode);
-        showJukeboxScreen('guest-jukebox');
-        loadGuestRequests();
+        localStorage.setItem('jukebobName', guestName);
+        enterGuestView(session.name, sessionCode);
     } catch (error) {
-        alert('Error joining jukebox: ' + error.message);
+        toast('Could not join: ' + error.message, 'error');
+    }
+}
+
+// ---- WebSocket ----
+// Only the most recent socket reconnects; sockets closed on purpose stay closed.
+function openSocket(channelId) {
+    if (ws) {
+        ws._closedOnPurpose = true;
+        ws.close();
+    }
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(`${protocol}//${window.location.host}/ws/${channelId}`);
+    ws = socket;
+
+    socket.onmessage = (event) => {
+        let data;
+        try { data = JSON.parse(event.data); } catch (_) { return; }
+        handleWebSocketMessage(data);
+    };
+    socket.onclose = () => {
+        if (!socket._closedOnPurpose && ws === socket) {
+            setTimeout(() => { if (ws === socket) openSocket(channelId); }, 3000);
+        }
+    };
+}
+
+function closeSocket() {
+    if (ws) {
+        ws._closedOnPurpose = true;
+        ws.close();
+        ws = null;
     }
 }
 
 function connectWebSocket(sessionId) {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/${sessionId}`;
-
-    ws = new WebSocket(wsUrl);
-
-    ws.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-        handleWebSocketMessage(data);
-    };
-
-    ws.onclose = () => {
-        setTimeout(() => connectWebSocket(sessionId), 3000);
-    };
+    openSocket(sessionId);
 }
 
 function handleWebSocketMessage(data) {
     switch (data.type) {
         case 'new_request':
-        case 'request_completed':
         case 'request_skipped':
         case 'queue_update':
-        case 'tip_added':
+        case 'vote_update':
+        case 'user_joined':
+        case 'payment_processed':
             refreshJukebox();
             break;
-        case 'game_move':
-            if (currentGame && data.room) {
-                currentGame.board = data.room.board;
-                currentGame.currentTurn = data.room.current_turn;
-                currentGame.scores = data.room.scores;
-                currentGame.games_played = data.room.games_played;
-                currentGame.leaderboard = data.room.leaderboard;
-                renderTicTacToe();
-                updateScoreboard(data.room);
-                updateLeaderboard(data.room);
-                checkGameEnd();
+        case 'request_completed':
+            refreshJukebox();
+            if (data.now_playing) {
+                toast(`▶ Now playing: ${data.now_playing.song_name}`, 'info');
             }
             break;
-        case 'game_restarted':
-            if (currentGame && data.room) {
-                currentGame.board = data.room.board;
-                currentGame.currentTurn = data.room.current_turn;
-                currentGame.scores = data.room.scores;
-                currentGame.games_played = data.room.games_played;
-                currentGame.leaderboard = data.room.leaderboard;
-
-                // Update starting player if it changed
-                if (data.starting_player) {
-                    currentGame.startingPlayer = data.starting_player;
-                    // Swap player symbols if needed
-                    if (data.starting_player === 'O' && currentGame.yourSymbol === 'X' && currentGame.player1 === currentGame.playerName) {
-                        currentGame.yourSymbol = 'O';
-                    } else if (data.starting_player === 'X' && currentGame.yourSymbol === 'O' && currentGame.player1 === currentGame.playerName) {
-                        currentGame.yourSymbol = 'X';
-                    }
-                }
-
-                renderTicTacToe();
-                updateScoreboard(data.room);
-                updateLeaderboard(data.room);
-
-                // Hide restart button and clear result
-                document.getElementById('restart-container').style.display = 'none';
-                document.getElementById('ttt-result').textContent = '';
-                document.getElementById('restart-status').textContent = '';
+        case 'tip_added':
+            refreshJukebox();
+            if (data.promoted_to_vip && data.song_name) {
+                toast(`👑 ${data.booster} boosted "${data.song_name}" into the VIP lane!`, 'vip');
+            } else if (data.booster && data.song_name) {
+                toast(`⚡ ${data.booster} boosted "${data.song_name}"`, 'info');
             }
             break;
-        case 'restart_requested':
-            if (currentGame) {
-                const status = document.getElementById('restart-status');
-                if (status) {
-                    status.textContent = `${data.requesting_player} wants to play again...`;
-                }
-            }
-            break;
-        case 'player_joined':
-            if (currentGame && data.room) {
-                currentGame.player2 = data.room.player2;
-                updateScoreboard(data.room);
-                updateLeaderboard(data.room);
-            }
-            break;
-        case 'emoji_reaction':
-            showFloatingEmoji(data.player_name, data.emoji);
+        case 'reaction':
+            spawnReaction(data.emoji);
+            updateHype(data.hype, data.counts);
             break;
     }
 }
+
+// ---- Requests ----
 
 async function submitSongRequest(event) {
     event.preventDefault();
@@ -217,9 +244,8 @@ async function submitSongRequest(event) {
     const tipAmount = parseFloat(document.getElementById('tip-amount').value) || 0;
 
     try {
-        const response = await fetch('/api/requests/submit', {
+        const result = await api('/api/requests/submit', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 song_name: songName,
                 artist: songArtist,
@@ -228,221 +254,349 @@ async function submitSongRequest(event) {
                 tip_amount: tipAmount
             })
         });
-
-        await response.json();
         closeRequestForm();
         event.target.reset();
+        updateTipPreview();
+        if (result.merged) {
+            toast(`"${songName}" was already queued — your vote${tipAmount > 0 ? ' and tip' : ''} were added to it 🔥`, 'success');
+        } else {
+            toast(tipAmount >= VIP_THRESHOLD ? '👑 Straight into the VIP lane!' : '🎵 Request added to the queue', 'success');
+        }
         refreshJukebox();
     } catch (error) {
-        alert('Error submitting request: ' + error.message);
+        toast('Could not submit request: ' + error.message, 'error');
     }
 }
 
 async function completeRequest(requestId) {
     try {
-        await fetch(`/api/requests/${requestId}/complete?session_id=${currentSession}`, {
-            method: 'POST'
-        });
+        await api(`/api/requests/${requestId}/complete?session_id=${encodeURIComponent(currentSession)}`, { method: 'POST' });
         refreshJukebox();
     } catch (error) {
-        alert('Error completing request: ' + error.message);
+        toast('Could not play song: ' + error.message, 'error');
     }
 }
 
 async function skipRequest(requestId) {
     try {
-        await fetch(`/api/requests/${requestId}/skip?session_id=${currentSession}`, {
-            method: 'POST'
-        });
+        const result = await api(`/api/requests/${requestId}/skip?session_id=${encodeURIComponent(currentSession)}`, { method: 'POST' });
+        if (result.refunded > 0) toast(`Skipped — ${formatINR(result.refunded)} refunded to the guest`, 'info');
         refreshJukebox();
     } catch (error) {
-        alert('Error skipping request: ' + error.message);
+        toast('Could not skip song: ' + error.message, 'error');
     }
 }
 
-async function loadHostRequests() {
+async function voteForSong(requestId) {
     try {
-        const response = await fetch(`/api/requests/${currentSession}`);
-        const requests = await response.json();
-
-        // Sort by tip amount (priority)
-        const queued = requests.filter(r => r.status === 'queued')
-            .sort((a, b) => b.tip_amount - a.tip_amount)
-            .slice(0, 10);
-        const played = requests.filter(r => r.status === 'completed').slice(0, 10);
-
-        const totalTips = requests.reduce((sum, r) => sum + r.tip_amount, 0);
-
-        document.getElementById('queue-count').textContent = queued.length;
-        document.getElementById('played-count').textContent = played.length;
-        document.getElementById('host-tips').textContent = '₹' + totalTips.toFixed(2);
-
-        renderQueue('host-queue', queued, true);
-        renderPlayed('host-played', played);
+        await api('/api/requests/vote', {
+            method: 'POST',
+            body: JSON.stringify({ session_id: currentSession, request_id: requestId, voter_name: currentUser.name })
+        });
+        toast('🔥 Vote counted!', 'success');
+        refreshJukebox();
     } catch (error) {
-        console.error('Error loading requests:', error);
+        toast(error.message, 'error');
     }
 }
 
-async function loadGuestRequests() {
-    try {
-        const response = await fetch(`/api/requests/${currentSession}`);
-        const requests = await response.json();
+function boostSong(requestId, songName, currentTip) {
+    const needed = Math.max(0, VIP_THRESHOLD - currentTip);
+    document.getElementById('boost-request-id').value = requestId;
+    document.getElementById('boost-song-name').textContent = songName;
+    document.getElementById('boost-hint').textContent = needed > 0
+        ? `Add ${formatINR(needed)} or more to send it to the 👑 VIP lane.`
+        : 'Already VIP — a bigger boost moves it further up the VIP lane.';
+    document.getElementById('boost-amount').value = needed > 0 ? needed : 20;
+    document.getElementById('boost-modal').classList.add('active');
+}
 
-        const queued = requests.filter(r => r.status === 'queued')
-            .sort((a, b) => b.tip_amount - a.tip_amount)
-            .slice(0, 10);
+function closeBoost() {
+    document.getElementById('boost-modal').classList.remove('active');
+}
+
+function setBoostAmount(amount) {
+    document.getElementById('boost-amount').value = amount;
+}
+
+async function submitBoost(event) {
+    event.preventDefault();
+    const requestId = document.getElementById('boost-request-id').value;
+    const amount = parseFloat(document.getElementById('boost-amount').value) || 0;
+    try {
+        await api('/api/requests/boost', {
+            method: 'POST',
+            body: JSON.stringify({ session_id: currentSession, request_id: requestId, amount, booster_name: currentUser.name })
+        });
+        closeBoost();
+        refreshJukebox();
+    } catch (error) {
+        toast('Boost failed: ' + error.message, 'error');
+    }
+}
+
+// ---- Rendering ----
+
+async function refreshJukebox() {
+    if (!currentSession || !currentUser) return;
+    const isHost = currentUser.role === 'host';
+    try {
+        const [requests, stats] = await Promise.all([
+            api(`/api/requests/${currentSession}`),
+            api(`/api/sessions/${currentSession}/stats`)
+        ]);
+        // Server returns the queue already in play order (VIP by tip, then crowd votes)
+        const queued = requests.filter(r => r.status === 'queued');
         const played = requests.filter(r => r.status === 'completed').slice(0, 10);
 
-        renderQueue('guest-queue', queued, false);
-        renderPlayed('guest-played', played);
+        const prefix = isHost ? 'host' : 'guest';
+        renderQueue(`${prefix}-queue`, queued, isHost);
+        renderPlayed(`${prefix}-played`, played);
+        renderNowPlaying(`${prefix}-now-playing`, stats, !isHost);
+        renderLeaderboard(`${prefix}-leaderboard`, stats);
+
+        if (isHost) {
+            document.getElementById('queue-count').textContent = stats.queue_length;
+            document.getElementById('played-count').textContent = stats.played_count;
+            document.getElementById('guest-count').textContent = stats.guest_count;
+            document.getElementById('host-tips').textContent = formatINR(stats.earnings_available);
+            document.getElementById('host-escrow').textContent = stats.tips_in_escrow > 0
+                ? `+ ${formatINR(stats.tips_in_escrow)} pending in queue` : 'Released when songs play';
+        }
     } catch (error) {
-        console.error('Error loading requests:', error);
+        console.error('Error refreshing jukebox:', error);
     }
+}
+
+// Back-compat names used elsewhere
+const loadHostRequests = refreshJukebox;
+const loadGuestRequests = refreshJukebox;
+
+function songCard(req, position, isHost, isVip) {
+    const hasVoted = currentUser && req.voters && req.voters.includes(currentUser.name);
+    const guestActions = `
+        <div class="request-actions">
+            <button class="vote-btn ${hasVoted ? 'voted' : ''}" ${hasVoted ? 'disabled' : ''}
+                onclick="voteForSong('${esc(req.id)}')" title="Vote this song up">🔥 <span>${req.votes || 0}</span></button>
+            <button class="boost-btn" onclick='boostSong(${JSON.stringify(req.id)}, ${esc(JSON.stringify(req.song_name))}, ${Number(req.tip_amount) || 0})' title="Add a tip to push it up">⚡ Boost</button>
+        </div>`;
+    const hostActions = `
+        <div class="request-actions">
+            <span class="vote-pill">🔥 ${req.votes || 0}</span>
+            <button class="complete-btn" onclick="completeRequest('${esc(req.id)}')" title="Play now">▶</button>
+            <button class="skip-btn" onclick="skipRequest('${esc(req.id)}')" title="Skip (refunds tips)">✕</button>
+        </div>`;
+    const tip = Number(req.tip_amount) || 0;
+    return `
+        <div class="request-card ${isVip ? 'vip-card' : 'regular-card'}">
+            <div class="queue-pos">${position}</div>
+            <div class="request-info">
+                <h4>${esc(req.song_name)}</h4>
+                <p>${esc(req.artist)} · <span class="requester">${esc(req.requester_name)}</span></p>
+                ${tip > 0 ? `<p class="tip-amount ${isVip ? 'vip-tip' : ''}">${isVip ? '👑' : '💰'} ${formatINR(tip)}</p>` : ''}
+            </div>
+            ${isHost ? hostActions : guestActions}
+        </div>`;
 }
 
 function renderQueue(containerId, requests, isHost) {
     const container = document.getElementById(containerId);
-    container.innerHTML = '';
+    if (!container) return;
 
     if (requests.length === 0) {
-        container.innerHTML = '<p style="color: rgba(255,255,255,0.5);">No songs in queue</p>';
+        container.innerHTML = `<div class="empty-state">🎧<p>The queue is empty.<br>${isHost ? 'Share the QR code to get requests rolling.' : 'Be the first to request a banger!'}</p></div>`;
         return;
     }
 
-    // Separate VIP and Regular songs
-    const vipSongs = requests.filter(r => r.tip_amount >= 10);
-    const regularSongs = requests.filter(r => r.tip_amount < 10);
+    const vipSongs = requests.filter(r => r.tip_amount >= VIP_THRESHOLD);
+    const regularSongs = requests.filter(r => r.tip_amount < VIP_THRESHOLD);
+    let html = '';
 
-    // Add VIP Queue section if there are VIP songs
     if (vipSongs.length > 0) {
-        const vipHeader = document.createElement('div');
-        vipHeader.className = 'queue-section-header vip-header';
-        vipHeader.innerHTML = `
-            <h3>👑 VIP Queue</h3>
-            <p class="vip-note">Songs with tips ₹10 or more get priority</p>
-        `;
-        container.appendChild(vipHeader);
-
-        vipSongs.forEach((req, index) => {
-            const card = document.createElement('div');
-            card.className = 'request-card vip-card';
-            card.innerHTML = `
-                <div class="vip-indicator">👑</div>
-                <div class="request-info">
-                    <h4>#${index + 1} ${req.song_name}</h4>
-                    <p>${req.artist} • ${req.requester_name}</p>
-                    <p class="tip-amount vip-tip">💰 VIP Tip: ₹${req.tip_amount.toFixed(2)}</p>
-                </div>
-                ${isHost ? `
-                    <div class="request-actions">
-                        <button class="complete-btn" onclick="completeRequest('${req.id}')">✓</button>
-                        <button class="skip-btn" onclick="skipRequest('${req.id}')">✗</button>
-                    </div>
-                ` : ''}
-            `;
-            container.appendChild(card);
-        });
+        html += `<div class="queue-section-header vip-header">
+            <h3>👑 VIP Lane</h3><p class="vip-note">Tips of ${formatINR(VIP_THRESHOLD)}+ · highest tip plays first</p></div>`;
+        html += vipSongs.map((r, i) => songCard(r, i + 1, isHost, true)).join('');
     }
-
-    // Add Regular Queue section if there are regular songs
     if (regularSongs.length > 0) {
-        const regularHeader = document.createElement('div');
-        regularHeader.className = 'queue-section-header regular-header';
-        regularHeader.innerHTML = `
-            <h3>🎵 Regular Queue</h3>
-            <p class="regular-note">Tip ₹10 or more to jump to VIP queue</p>
-        `;
-        container.appendChild(regularHeader);
-
-        regularSongs.forEach((req, index) => {
-            const card = document.createElement('div');
-            card.className = 'request-card regular-card';
-            card.innerHTML = `
-                <div class="request-info">
-                    <h4>#${vipSongs.length + index + 1} ${req.song_name}</h4>
-                    <p>${req.artist} • ${req.requester_name}</p>
-                    <p class="tip-amount">💰 Tip: ₹${req.tip_amount.toFixed(2)}</p>
-                </div>
-                ${isHost ? `
-                    <div class="request-actions">
-                        <button class="complete-btn" onclick="completeRequest('${req.id}')">✓</button>
-                        <button class="skip-btn" onclick="skipRequest('${req.id}')">✗</button>
-                    </div>
-                ` : ''}
-            `;
-            container.appendChild(card);
-        });
+        html += `<div class="queue-section-header regular-header">
+            <h3>🔥 Crowd Lane</h3><p class="regular-note">Most-voted plays first · tip ${formatINR(VIP_THRESHOLD)}+ to go VIP</p></div>`;
+        html += regularSongs.map((r, i) => songCard(r, vipSongs.length + i + 1, isHost, false)).join('');
     }
+    container.innerHTML = html;
 }
 
 function renderPlayed(containerId, requests) {
     const container = document.getElementById(containerId);
-    container.innerHTML = '';
+    if (!container) return;
 
     if (requests.length === 0) {
-        container.innerHTML = '<p style="color: rgba(255,255,255,0.5);">No songs played yet</p>';
+        container.innerHTML = '<div class="empty-state small"><p>No songs played yet</p></div>';
+        return;
+    }
+    container.innerHTML = requests.map(req => `
+        <div class="request-card played-card">
+            <div class="request-info">
+                <h4>${esc(req.song_name)}</h4>
+                <p>${esc(req.artist)} · ${esc(req.requester_name)}</p>
+            </div>
+        </div>`).join('');
+}
+
+function renderNowPlaying(containerId, stats, canReact) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const np = stats.now_playing;
+
+    if (!np) {
+        container.innerHTML = `
+            <div class="now-playing idle">
+                <div class="np-disc"></div>
+                <div class="np-meta">
+                    <span class="np-label">Now Playing</span>
+                    <h3>Waiting for the first drop…</h3>
+                    <p>${canReact ? 'Request a song to get things started' : 'Hit ▶ on a song in the queue to start the party'}</p>
+                </div>
+            </div>`;
         return;
     }
 
-    requests.forEach(req => {
-        const card = document.createElement('div');
-        card.className = 'request-card';
-        card.innerHTML = `
-            <div class="request-info">
-                <h4>${req.song_name}</h4>
-                <p>${req.artist} • ${req.requester_name}</p>
+    container.innerHTML = `
+        <div class="now-playing">
+            <div class="np-disc spinning"></div>
+            <div class="np-meta">
+                <span class="np-label"><span class="live-dot"></span> Now Playing</span>
+                <h3>${esc(np.song_name)}</h3>
+                <p>${esc(np.artist)} · requested by ${esc(np.requester_name)}</p>
+                <div class="eq-bars"><i></i><i></i><i></i><i></i><i></i></div>
             </div>
-        `;
-        container.appendChild(card);
-    });
+            <div class="hype">
+                <div class="hype-label">Hype <strong class="hype-value">${Math.round(stats.hype)}</strong></div>
+                <div class="hype-track"><div class="hype-fill" style="width:${stats.hype}%"></div></div>
+                <div class="reaction-bar">
+                    ${REACTIONS.map(e => `
+                        <button class="reaction-btn" ${canReact ? `onclick="sendReaction('${e}')"` : 'disabled'}>
+                            ${e}<span class="reaction-count" data-emoji="${e}">${(stats.reaction_counts || {})[e] || ''}</span>
+                        </button>`).join('')}
+                </div>
+            </div>
+        </div>`;
 }
 
-function refreshJukebox() {
-    if (currentUser && currentUser.role === 'host') {
-        loadHostRequests();
-    } else {
-        loadGuestRequests();
+function renderLeaderboard(containerId, stats) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const medals = ['🥇', '🥈', '🥉', '4', '5'];
+    const tippers = stats.top_tippers.length
+        ? stats.top_tippers.map((t, i) => `<li><span class="rank">${medals[i]}</span><span class="who">${esc(t.name)}</span><span class="val">${formatINR(t.amount)}</span></li>`).join('')
+        : '<li class="muted">No tips yet — be the legend 👑</li>';
+    const requesters = stats.top_requesters.length
+        ? stats.top_requesters.map((t, i) => `<li><span class="rank">${medals[i]}</span><span class="who">${esc(t.name)}</span><span class="val">${t.count} 🎵</span></li>`).join('')
+        : '<li class="muted">No requests yet</li>';
+    container.innerHTML = `
+        <div class="lb-col"><h4>💸 Top Tippers</h4><ol>${tippers}</ol></div>
+        <div class="lb-col"><h4>🎤 Top Requesters</h4><ol>${requesters}</ol></div>`;
+}
+
+// ---- Live reactions / hype ----
+
+let lastReactionAt = 0;
+async function sendReaction(emoji) {
+    const now = Date.now();
+    if (now - lastReactionAt < 400) return; // light client-side rate limit
+    lastReactionAt = now;
+    try {
+        await api(`/api/sessions/${currentSession}/react`, {
+            method: 'POST',
+            body: JSON.stringify({ emoji, name: currentUser.name })
+        });
+    } catch (error) {
+        toast(error.message, 'error');
     }
 }
 
+function spawnReaction(emoji) {
+    const el = document.createElement('div');
+    el.className = 'reaction-float';
+    el.textContent = emoji;
+    el.style.left = `${10 + Math.random() * 80}%`;
+    el.style.setProperty('--drift', `${(Math.random() - 0.5) * 120}px`);
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+}
+
+function updateHype(hype, counts) {
+    document.querySelectorAll('.hype-fill').forEach(f => { f.style.width = `${hype}%`; });
+    document.querySelectorAll('.hype-value').forEach(v => { v.textContent = Math.round(hype); });
+    if (counts) {
+        document.querySelectorAll('.reaction-count').forEach(c => {
+            c.textContent = counts[c.dataset.emoji] || '';
+        });
+    }
+}
+
+// ---- Request modal ----
+
 function showRequestForm() {
     document.getElementById('request-modal').classList.add('active');
+    updateTipPreview();
 }
 
 function closeRequestForm() {
     document.getElementById('request-modal').classList.remove('active');
 }
 
-function showCheckout() {
-    document.getElementById('checkout-modal').classList.add('active');
-    const totalTips = parseFloat(document.getElementById('host-tips').textContent.replace('₹', '')) || 0;
-    const appFee = totalTips * 0.05;
-    const netEarnings = totalTips * 0.95;
+function setTip(amount) {
+    document.getElementById('tip-amount').value = amount || '';
+    updateTipPreview();
+}
 
-    // Show checkout info
-    document.getElementById('checkout-info').innerHTML = `
-        <p>Total Tips Collected: <strong>₹${totalTips.toFixed(2)}</strong></p>
-        <p>App Fee (5%): <strong>₹${appFee.toFixed(2)}</strong></p>
-        <p>Your Earnings: <strong>₹${netEarnings.toFixed(2)}</strong></p>
-        
-        <div class="payment-methods" style="margin: 20px 0;">
-            <h4>Select Payment Method:</h4>
-            <button class="btn btn-primary" onclick="processPayment('upi')" style="margin: 5px;">
-                <i class="fas fa-rupee-sign"></i> UPI Payment
-            </button>
-            <button class="btn btn-primary" onclick="processPayment('gpay')" style="margin: 5px;">
-                <i class="fab fa-google"></i> Google Pay
-            </button>
+function updateTipPreview() {
+    const el = document.getElementById('tip-lane-preview');
+    if (!el) return;
+    const tip = parseFloat(document.getElementById('tip-amount').value) || 0;
+    el.className = 'tip-lane-preview ' + (tip >= VIP_THRESHOLD ? 'vip' : 'crowd');
+    el.textContent = tip >= VIP_THRESHOLD
+        ? `👑 VIP lane — jumps ahead of the crowd`
+        : tip > 0
+            ? `🔥 Crowd lane — add ${formatINR(VIP_THRESHOLD - tip)} more for VIP`
+            : '🔥 Crowd lane — votes decide the order';
+}
+
+// ---- Checkout ----
+
+async function showCheckout() {
+    document.getElementById('checkout-modal').classList.add('active');
+    const info = document.getElementById('checkout-info');
+    info.innerHTML = '<div class="loader"></div>';
+
+    let stats;
+    try {
+        stats = await api(`/api/sessions/${currentSession}/stats`);
+    } catch (error) {
+        info.innerHTML = `<p class="error-message">${esc(error.message)}</p>`;
+        return;
+    }
+    const total = stats.earnings_available;
+    const appFee = total * 0.05;
+    const net = total - appFee;
+
+    info.innerHTML = `
+        <div class="checkout-breakdown">
+            <div><span>Tips released</span><strong>${formatINR(total)}</strong></div>
+            <div><span>Platform fee (5%)</span><strong>− ${formatINR(appFee)}</strong></div>
+            <div class="total"><span>You receive</span><strong>${formatINR(net)}</strong></div>
+            ${stats.tips_in_escrow > 0 ? `<p class="muted">${formatINR(stats.tips_in_escrow)} more is held for songs still in the queue.</p>` : ''}
         </div>
-        
-        <div id="payment-status" style="display: none; margin-top: 20px;">
+        ${total > 0 ? `
+        <div class="payment-methods">
+            <button class="btn btn-primary" onclick="processPayment('upi')">UPI</button>
+            <button class="btn btn-secondary" onclick="processPayment('gpay')">Google Pay</button>
+        </div>` : '<p class="muted">Play some tipped songs to unlock a payout.</p>'}
+        <div id="payment-status" style="display: none;">
             <div class="loader"></div>
-            <p>Processing payment...</p>
+            <p>Processing payment…</p>
         </div>
-        
-        <div id="payment-result" style="display: none; margin-top: 20px;"></div>
-    `;
+        <div id="payment-result" style="display: none;"></div>`;
 }
 
 function closeCheckout() {
@@ -457,59 +611,49 @@ async function processPayment(method) {
     resultDiv.style.display = 'none';
 
     try {
-        const response = await fetch('/api/checkout/process', {
+        const result = await api('/api/checkout/process', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                session_id: currentSession.session_id,
+                session_id: currentSession,
                 payment_method: method,
                 upi_id: method === 'upi' ? 'artist@upi' : null
             })
         });
-
-        const result = await response.json();
 
         statusDiv.style.display = 'none';
         resultDiv.style.display = 'block';
 
         if (result.success) {
             resultDiv.innerHTML = `
-                <div class="success-message" style="color: #4caf50;">
-                    <i class="fas fa-check-circle"></i>
-                    <h3>Payment Successful!</h3>
-                    <p>Transaction ID: ${result.transaction_id}</p>
-                    <p>Amount Received: ₹${result.net_amount.toFixed(2)}</p>
-                    <p>App Fee: ₹${result.app_fee.toFixed(2)}</p>
-                    <button class="btn btn-success" onclick="closeCheckout()">Done</button>
-                </div>
-            `;
-            // Update host tips display
-            document.getElementById('host-tips').textContent = '₹0.00';
+                <div class="success-message">
+                    <div class="success-burst">✅</div>
+                    <h3>Payout sent!</h3>
+                    <p>Transaction <strong>${esc(result.transaction_id)}</strong></p>
+                    <p>You received ${formatINR(result.net_amount)} (fee ${formatINR(result.app_fee)})</p>
+                    <button class="btn btn-primary" onclick="closeCheckout()">Done</button>
+                </div>`;
+            refreshJukebox();
         } else {
             resultDiv.innerHTML = `
-                <div class="error-message" style="color: #f44336;">
-                    <i class="fas fa-exclamation-circle"></i>
-                    <p>${result.message || 'Payment failed. Please try again.'}</p>
+                <div class="error-message">
+                    <p>${esc(result.message || 'Payment failed. Please try again.')}</p>
                     <button class="btn btn-secondary" onclick="closeCheckout()">Close</button>
-                </div>
-            `;
+                </div>`;
         }
     } catch (error) {
         statusDiv.style.display = 'none';
         resultDiv.style.display = 'block';
         resultDiv.innerHTML = `
-            <div class="error-message" style="color: #f44336;">
-                <i class="fas fa-exclamation-circle"></i>
-                <p>Network error. Please try again.</p>
+            <div class="error-message">
+                <p>${esc(error.message)}</p>
                 <button class="btn btn-secondary" onclick="closeCheckout()">Close</button>
-            </div>
-        `;
+            </div>`;
     }
 }
 
 function endJukebox() {
-    if (confirm('End this jukebox session?')) {
-        if (ws) ws.close();
+    if (confirm('Leave the host dashboard? The party keeps running — resume any time with the code and password.')) {
+        closeSocket();
         currentSession = null;
         currentUser = null;
         showJukeboxScreen('jukebox-home');
@@ -517,7 +661,7 @@ function endJukebox() {
 }
 
 function leaveJukebox() {
-    if (ws) ws.close();
+    closeSocket();
     currentSession = null;
     currentUser = null;
     showJukeboxScreen('jukebox-home');
@@ -527,483 +671,47 @@ function leaveJukebox() {
 async function resumeJukebox(event) {
     event.preventDefault();
 
-    const sessionCode = document.getElementById('resume-jukebox-code').value.toUpperCase();
+    const sessionCode = document.getElementById('resume-jukebox-code').value.trim().toUpperCase();
     const password = document.getElementById('resume-jukebox-password').value;
 
     try {
-        const response = await fetch(`/api/sessions/${sessionCode}/resume`, {
+        const data = await api(`/api/sessions/${sessionCode}/resume`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: password })
+            body: JSON.stringify({ password })
         });
-
-        if (!response.ok) throw new Error('Session not found or password incorrect');
-
-        const data = await response.json();
         currentSession = sessionCode;
         currentUser = data.user_role;
 
         if (data.user_role.role === 'host') {
-            document.getElementById('host-jukebox-name').textContent = data.session.name;
-            document.getElementById('jukebox-code-display').textContent = sessionCode;
-            document.getElementById('jukebox-qr').src = 'data:image/png;base64,' + data.qr_code;
-            showJukeboxScreen('host-dashboard');
-            loadHostRequests();
+            enterHostDashboard(data.session.name, sessionCode, data.join_url, data.qr_code);
         } else {
-            document.getElementById('guest-jukebox-name').textContent = data.session.name;
-            showJukeboxScreen('guest-jukebox');
-            loadGuestRequests();
-        }
-
-        connectWebSocket(sessionCode);
-    } catch (error) {
-        alert('Error resuming session: ' + error.message);
-    }
-}
-
-// ============== GAMES ==============
-
-async function createGameRoom(event) {
-    event.preventDefault();
-
-    const gameType = document.getElementById('game-type').value;
-    const hostName = document.getElementById('game-host-name').value;
-    const password = document.getElementById('game-password').value;
-
-    // Store player name for later use
-    localStorage.setItem('playerName', hostName);
-    currentUser = { name: hostName, role: 'host' };
-
-    try {
-        const response = await fetch('/api/games/create', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                game_type: gameType,
-                player_name: hostName,
-                password: password
-            })
-        });
-
-        const data = await response.json();
-        currentGame = {
-            code: data.room_code,
-            type: gameType,
-            player1: hostName,
-            player2: null,
-            board: Array(9).fill(null),
-            currentTurn: 'X',
-            yourSymbol: 'X',
-            playerName: hostName,
-            scores: data.room.scores || { 'X': 0, 'O': 0 },
-            games_played: data.room.games_played || 0,
-            leaderboard: data.room.leaderboard || {}
-        };
-
-        // Connect WebSocket for real-time updates
-        connectGameWebSocket(data.room_code);
-
-        document.getElementById('ttt-room-code').textContent = data.room_code;
-        renderTicTacToe();
-        updateScoreboard(data.room);
-        updateLeaderboard(data.room);
-        showGamesScreen('tictactoe-game');
-    } catch (error) {
-        alert('Error creating game room: ' + error.message);
-    }
-}
-
-async function joinGameRoom(event) {
-    event.preventDefault();
-
-    const gameCode = document.getElementById('game-code').value.toUpperCase();
-    const playerName = document.getElementById('game-player-name').value;
-    const password = document.getElementById('game-join-password').value;
-
-    // Store player name for later use
-    localStorage.setItem('playerName', playerName);
-    currentUser = { name: playerName, role: 'guest' };
-
-    try {
-        const response = await fetch(`/api/games/join/${gameCode}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                player_name: playerName,
-                password: password
-            })
-        });
-
-        if (!response.ok) throw new Error('Game not found or password incorrect');
-
-        const data = await response.json();
-        currentGame = {
-            code: gameCode,
-            type: 'tictactoe',
-            player1: data.room.player1,
-            player2: playerName,
-            board: data.room.board,
-            currentTurn: data.room.current_turn,
-            yourSymbol: 'O',
-            playerName: playerName,
-            scores: data.room.scores || { 'X': 0, 'O': 0 },
-            games_played: data.room.games_played || 0,
-            leaderboard: data.room.leaderboard || {}
-        };
-
-        // Connect WebSocket for real-time updates
-        connectGameWebSocket(gameCode);
-
-        document.getElementById('ttt-room-code').textContent = gameCode;
-        renderTicTacToe();
-        updateScoreboard(data.room);
-        updateLeaderboard(data.room);
-        showGamesScreen('tictactoe-game');
-    } catch (error) {
-        alert('Error joining game: ' + error.message);
-    }
-}
-
-// Resume game function
-async function resumeGame(event) {
-    event.preventDefault();
-
-    const gameCode = document.getElementById('resume-game-code').value.toUpperCase();
-    const password = document.getElementById('resume-game-password').value;
-
-    try {
-        const response = await fetch(`/api/games/${gameCode}`, {
-            headers: { 'Content-Type': 'application/json' }
-        });
-
-        if (!response.ok) throw new Error('Game not found');
-
-        const room = await response.json();
-
-        // Determine which player they are based on stored session
-        const playerName = localStorage.getItem('playerName');
-        const yourSymbol = room.player1 === playerName ? 'X' : 'O';
-
-        currentGame = {
-            code: gameCode,
-            type: room.type,
-            player1: room.player1,
-            player2: room.player2,
-            board: room.board,
-            currentTurn: room.current_turn,
-            yourSymbol: yourSymbol,
-            playerName: playerName
-        };
-
-        connectGameWebSocket(gameCode);
-
-        document.getElementById('ttt-room-code').textContent = gameCode;
-        renderTicTacToe();
-        showGamesScreen('tictactoe-game');
-    } catch (error) {
-        alert('Error resuming game: ' + error.message);
-    }
-}
-
-// WebSocket for games
-function connectGameWebSocket(roomCode) {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/${roomCode}`;
-
-    if (ws) ws.close();
-    ws = new WebSocket(wsUrl);
-
-    ws.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-        handleWebSocketMessage(data);
-    };
-
-    ws.onclose = () => {
-        setTimeout(() => connectGameWebSocket(roomCode), 3000);
-    };
-}
-
-function renderTicTacToe() {
-    const board = document.getElementById('tictactoe-board');
-    board.innerHTML = '';
-
-    for (let i = 0; i < 9; i++) {
-        const cell = document.createElement('div');
-        cell.className = 'ttt-cell';
-        cell.textContent = currentGame.board[i] || '';
-        if (currentGame.board[i]) cell.classList.add('taken');
-        cell.onclick = () => makeMove(i);
-        board.appendChild(cell);
-    }
-
-    updateTurnInfo();
-}
-
-async function makeMove(index) {
-    if (currentGame.board[index] || checkWinner()) return;
-    if (currentGame.currentTurn !== currentGame.yourSymbol) return;
-
-    // Get the player name from currentGame or localStorage
-    const playerName = currentGame.playerName || currentUser?.name || localStorage.getItem('playerName');
-
-    if (!playerName) {
-        alert('Player name not found. Please refresh and try again.');
-        return;
-    }
-
-    try {
-        const response = await fetch('/api/games/move', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                room_code: currentGame.code,
-                player_name: playerName,
-                move: index
-            })
-        });
-
-        if (!response.ok) throw new Error('Invalid move');
-
-        const data = await response.json();
-        currentGame.board = data.room.board;
-        currentGame.currentTurn = data.room.current_turn;
-
-        renderTicTacToe();
-        checkGameEnd();
-    } catch (error) {
-        alert('Error making move: ' + error.message);
-    }
-}
-
-function updateTurnInfo() {
-    const info = document.getElementById('ttt-turn-info');
-    if (currentGame.currentTurn === currentGame.yourSymbol) {
-        info.textContent = `Your turn (${currentGame.yourSymbol})`;
-        info.style.color = '#48bb78';
-    } else {
-        info.textContent = `Opponent's turn (${currentGame.currentTurn})`;
-        info.style.color = '#f56565';
-    }
-}
-
-function checkWinner() {
-    const wins = [
-        [0, 1, 2], [3, 4, 5], [6, 7, 8],
-        [0, 3, 6], [1, 4, 7], [2, 5, 8],
-        [0, 4, 8], [2, 4, 6]
-    ];
-
-    for (let combo of wins) {
-        const [a, b, c] = combo;
-        if (currentGame.board[a] &&
-            currentGame.board[a] === currentGame.board[b] &&
-            currentGame.board[a] === currentGame.board[c]) {
-            return currentGame.board[a];
-        }
-    }
-    return null;
-}
-
-function leaveGame() {
-    currentGame = null;
-    showGamesScreen('games-home');
-}
-
-// Emoji Reaction Functions
-async function sendEmoji(emoji) {
-    if (!currentGame || !currentGame.code) {
-        alert('No active game');
-        return;
-    }
-
-    const playerName = currentGame.playerName || currentUser?.name || localStorage.getItem('playerName');
-
-    if (!playerName) {
-        alert('Player name not found');
-        return;
-    }
-
-    try {
-        const response = await fetch('/api/games/emoji', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                room_code: currentGame.code,
-                player_name: playerName,
-                emoji: emoji
-            })
-        });
-
-        if (!response.ok) throw new Error('Failed to send emoji');
-    } catch (error) {
-        console.error('Error sending emoji:', error);
-    }
-}
-
-function showFloatingEmoji(playerName, emoji) {
-    const container = document.getElementById('emoji-reactions-container');
-    if (!container) return;
-
-    const emojiElement = document.createElement('div');
-    emojiElement.className = 'floating-emoji';
-
-    // Random position in the middle area of the screen
-    const randomX = Math.random() * 60 + 20; // Between 20% and 80%
-    const randomY = Math.random() * 30 + 50; // Between 50% and 80%
-
-    emojiElement.style.left = `${randomX}%`;
-    emojiElement.style.top = `${randomY}%`;
-
-    emojiElement.innerHTML = `
-        <span>${emoji}</span>
-        <span class="emoji-sender">${playerName}</span>
-    `;
-
-    container.appendChild(emojiElement);
-
-    // Remove after animation completes
-    setTimeout(() => {
-        container.removeChild(emojiElement);
-    }, 3000);
-}
-
-function checkGameEnd() {
-    const winner = checkWinner();
-    if (winner) {
-        document.getElementById('ttt-result').textContent =
-            winner === currentGame.yourSymbol ? 'You Won! 🎉' : 'You Lost!';
-        document.getElementById('restart-container').style.display = 'block';
-        animateScoreChange(winner);
-    } else if (currentGame.board.every(cell => cell)) {
-        document.getElementById('ttt-result').textContent = "It's a Draw!";
-        document.getElementById('restart-container').style.display = 'block';
-    }
-}
-
-// New functions for scoreboard and leaderboard
-function updateScoreboard(room) {
-    if (!room) return;
-
-    // Update player names
-    const player1Name = document.getElementById('player1-name');
-    const player2Name = document.getElementById('player2-name');
-    if (player1Name) player1Name.textContent = room.player1 || 'Player X';
-    if (player2Name) player2Name.textContent = room.player2 || 'Waiting...';
-
-    // Update scores
-    const scoreX = document.getElementById('score-x');
-    const scoreO = document.getElementById('score-o');
-    if (scoreX && room.scores) scoreX.textContent = room.scores.X || 0;
-    if (scoreO && room.scores) scoreO.textContent = room.scores.O || 0;
-
-    // Update round number
-    const roundNumber = document.getElementById('round-number');
-    if (roundNumber) roundNumber.textContent = room.games_played || 0;
-}
-
-function updateLeaderboard(room) {
-    if (!room || !room.leaderboard) return;
-
-    // Update player 1 leaderboard
-    const player1Data = room.leaderboard[room.player1];
-    if (player1Data) {
-        const lb1Name = document.querySelector('#lb-player1 .lb-name');
-        if (lb1Name) lb1Name.textContent = room.player1;
-
-        document.getElementById('lb-p1-wins').textContent = player1Data.wins || 0;
-        document.getElementById('lb-p1-games').textContent = player1Data.games || 0;
-
-        const winPercent = player1Data.games > 0
-            ? Math.round((player1Data.wins / player1Data.games) * 100)
-            : 0;
-        document.getElementById('lb-p1-percent').textContent = winPercent + '%';
-
-        const streakEl = document.getElementById('lb-p1-streak');
-        if (streakEl) {
-            streakEl.textContent = player1Data.streak || 0;
-            if (player1Data.streak > 0) {
-                streakEl.classList.add('streak-active');
-            } else {
-                streakEl.classList.remove('streak-active');
-            }
-        }
-    }
-
-    // Update player 2 leaderboard
-    if (room.player2) {
-        const player2Data = room.leaderboard[room.player2];
-        if (player2Data) {
-            const lb2Name = document.querySelector('#lb-player2 .lb-name');
-            if (lb2Name) lb2Name.textContent = room.player2;
-
-            document.getElementById('lb-p2-wins').textContent = player2Data.wins || 0;
-            document.getElementById('lb-p2-games').textContent = player2Data.games || 0;
-
-            const winPercent = player2Data.games > 0
-                ? Math.round((player2Data.wins / player2Data.games) * 100)
-                : 0;
-            document.getElementById('lb-p2-percent').textContent = winPercent + '%';
-
-            const streakEl = document.getElementById('lb-p2-streak');
-            if (streakEl) {
-                streakEl.textContent = player2Data.streak || 0;
-                if (player2Data.streak > 0) {
-                    streakEl.classList.add('streak-active');
-                } else {
-                    streakEl.classList.remove('streak-active');
-                }
-            }
-        }
-    }
-}
-
-async function requestRestart() {
-    if (!currentGame || !currentGame.code) {
-        alert('No active game');
-        return;
-    }
-
-    const playerName = currentGame.playerName || currentUser?.name || localStorage.getItem('playerName');
-    if (!playerName) {
-        alert('Player name not found');
-        return;
-    }
-
-    try {
-        const response = await fetch('/api/games/restart', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                room_code: currentGame.code,
-                player_name: playerName
-            })
-        });
-
-        if (!response.ok) throw new Error('Failed to restart game');
-
-        const data = await response.json();
-        if (data.restarted) {
-            document.getElementById('restart-status').textContent = 'Game restarted!';
-        } else if (data.pending) {
-            document.getElementById('restart-status').textContent = 'Waiting for other player...';
+            enterGuestView(data.session.name, sessionCode);
         }
     } catch (error) {
-        alert('Error restarting game: ' + error.message);
+        toast('Could not resume: ' + error.message, 'error');
     }
 }
 
-function animateScoreChange(winner) {
-    const scoreEl = winner === 'X'
-        ? document.getElementById('score-x')
-        : document.getElementById('score-o');
-
-    if (scoreEl) {
-        scoreEl.classList.add('score-change');
-        setTimeout(() => {
-            scoreEl.classList.remove('score-change');
-        }, 1000);
-    }
+// Deep link: /?join=CODE opens the join form pre-filled (used by the party QR code)
+function handleJoinDeepLink() {
+    const code = new URLSearchParams(location.search).get('join');
+    if (!code) return;
+    showSection('jukebox');
+    showJukeboxScreen('join-jukebox');
+    document.getElementById('jukebox-code').value = code.toUpperCase();
+    const savedName = localStorage.getItem('jukebobName');
+    if (savedName) document.getElementById('guest-name-jukebox').value = savedName;
+    document.getElementById(savedName ? 'jukebox-join-password' : 'guest-name-jukebox').focus();
 }
+document.addEventListener('DOMContentLoaded', handleJoinDeepLink);
+
+// Safety net: re-sync every 15s while in a party (recovers from a missed WebSocket
+// event or failed fetch, and lets the hype meter visibly cool down)
+setInterval(() => {
+    const inParty = document.getElementById('host-dashboard')?.classList.contains('active')
+        || document.getElementById('guest-jukebox')?.classList.contains('active');
+    if (inParty && !document.hidden) refreshJukebox();
+}, 15000);
 
 // ============== ENHANCED AI DJ ==============
 
@@ -1104,14 +812,14 @@ function renderWaveform(data, deck) {
     const ctx = canvas.getContext('2d');
     const max = Math.max(...data);
     const barWidth = canvas.width / data.length;
-    const color = deck === 'a' ? '#00d4ff' : '#ff6b9d';
+    const color = deck === 'a' ? '#8b5cf6' : '#ff3d8b';
 
     // Draw waveform bars
     data.forEach((val, i) => {
         const height = (val / max) * canvas.height * 0.85;
         const gradient = ctx.createLinearGradient(0, (canvas.height - height) / 2, 0, (canvas.height + height) / 2);
         gradient.addColorStop(0, color);
-        gradient.addColorStop(0.5, deck === 'a' ? '#00a3cc' : '#cc5580');
+        gradient.addColorStop(0.5, deck === 'a' ? '#c4b5fd' : '#ffb020');
         gradient.addColorStop(1, color);
 
         ctx.fillStyle = gradient;
