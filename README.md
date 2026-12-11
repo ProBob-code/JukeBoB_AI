@@ -62,8 +62,13 @@ python -m venv .venv
 source .venv/bin/activate
 
 # 4. Install dependencies
-pip install fastapi uvicorn python-dotenv qrcode pillow pydantic python-multipart stripe supabase websockets beautifulsoup4
+pip install -r requirements.txt
 ```
+
+### Configuration
+
+Copy `.env.example` to `.env` and adjust as needed. In particular, set a strong
+`ADMIN_PASSWORD` and restrict `ALLOWED_ORIGINS` before deploying.
 
 ### Running the Application
 
@@ -189,15 +194,15 @@ Professional-style dual turntable mixing interface.
 |--------|----------|-------------|
 | `POST` | `/api/requests/submit` | Submit song request with tip |
 | `GET` | `/api/requests/{session_id}` | Get queue (VIP + Regular) |
-| `POST` | `/api/requests/{id}/complete` | Mark song as played |
-| `POST` | `/api/requests/{id}/skip` | Skip song (refund tip) |
+| `POST` | `/api/requests/{id}/complete` | Mark song as played (host token required) |
+| `POST` | `/api/requests/{id}/skip` | Skip song / refund tip (host token required) |
 | `POST` | `/api/requests/vote` | Vote 🔥 for a queued song (one vote per `voter_name`; votes order the crowd lane) |
 | `POST` | `/api/requests/boost` | Add a tip to any queued song (can promote it to the VIP lane) |
 | `POST` | `/api/requests/tip` | Add tip to existing request (wallet-based) |
 | `POST` | `/api/sessions/{id}/react` | Live emoji reaction to the current song; drives the hype meter |
 | `GET` | `/api/sessions/{id}/stats` | Now playing, hype, top tippers/requesters, earnings & escrow |
 
-> Requesting a song that's already queued merges into it (adds your vote and tip). Tips are held in escrow until the host plays the song, then become payable at checkout; skipped songs are refunded. The session QR code links to `/?join=<CODE>`, which opens the join form pre-filled.
+> The queue holds up to 10 songs. Requesting a song that's already queued merges into it (adds your vote and tip) and doesn't count towards the limit. Tips are held in escrow until the host plays the song, then become payable at checkout; skipped songs are refunded. The session QR code links to `/?join=<CODE>`, which opens the join form pre-filled.
 
 ### Games
 
@@ -222,7 +227,7 @@ Professional-style dual turntable mixing interface.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/checkout/process` | Process tip payout (UPI/GPay) |
+| `POST` | `/api/checkout/process` | Process tip payout (UPI/GPay; host token required) |
 | `GET` | `/api/transactions/{id}` | Get transaction details |
 | `GET` | `/api/app/revenue` | Get platform revenue stats |
 
@@ -296,10 +301,12 @@ JukeBoB features distinct visual themes for each section:
 ## 🔐 Security
 
 - ✅ SHA-256 password hashing
-- ✅ Session-based authentication
-- ✅ CORS protection configured
-- ✅ No plain-text password storage
-- ✅ WebSocket connection validation
+- ✅ Token-based authorization for host-only actions (complete/skip/checkout)
+- ✅ Per-player tokens prevent game-move impersonation
+- ✅ Server-side output escaping + client-side escaping (`esc`) on all rendered user input (XSS)
+- ✅ Configurable CORS origins (no wildcard-with-credentials)
+- ✅ Admin credentials read from environment, sessions expire after a TTL
+- ✅ No plain-text password storage; password hashes and host tokens never leave the server
 
 ---
 
@@ -369,7 +376,7 @@ docker run -p 5000:5000 jukebob-ai
 
 | Limitation | Workaround |
 |------------|------------|
-| In-memory storage | Data resets on server restart |
+| JSON-file persistence | Survives restarts; migrate to Supabase/Postgres for scale |
 | Simulated payments | Integrate real payment gateway for production |
 | Basic AI crossfade | No beat matching (yet) |
 | Single instance | No horizontal scaling support |

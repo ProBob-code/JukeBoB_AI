@@ -1,6 +1,7 @@
 // Global state
 let currentSession = null;
 let currentUser = null;
+let hostToken = null;       // auth token for host-only jukebox actions (play, skip, checkout)
 let ws = null;
 let deckA = null;
 let deckB = null;
@@ -140,6 +141,7 @@ async function createJukebox(event) {
         });
         currentSession = data.session_id;
         currentUser = { name: hostName, role: 'host' };
+        hostToken = data.host_token;
         enterHostDashboard(partyName, data.session_id, data.join_url, data.qr_code);
         toast('Party is live! Share the QR code to get guests in 🎶', 'success');
     } catch (error) {
@@ -270,7 +272,7 @@ async function submitSongRequest(event) {
 
 async function completeRequest(requestId) {
     try {
-        await api(`/api/requests/${requestId}/complete?session_id=${encodeURIComponent(currentSession)}`, { method: 'POST' });
+        await api(`/api/requests/${requestId}/complete?session_id=${encodeURIComponent(currentSession)}&host_token=${encodeURIComponent(hostToken || '')}`, { method: 'POST' });
         refreshJukebox();
     } catch (error) {
         toast('Could not play song: ' + error.message, 'error');
@@ -279,7 +281,7 @@ async function completeRequest(requestId) {
 
 async function skipRequest(requestId) {
     try {
-        const result = await api(`/api/requests/${requestId}/skip?session_id=${encodeURIComponent(currentSession)}`, { method: 'POST' });
+        const result = await api(`/api/requests/${requestId}/skip?session_id=${encodeURIComponent(currentSession)}&host_token=${encodeURIComponent(hostToken || '')}`, { method: 'POST' });
         if (result.refunded > 0) toast(`Skipped — ${formatINR(result.refunded)} refunded to the guest`, 'info');
         refreshJukebox();
     } catch (error) {
@@ -616,7 +618,8 @@ async function processPayment(method) {
             body: JSON.stringify({
                 session_id: currentSession,
                 payment_method: method,
-                upi_id: method === 'upi' ? 'artist@upi' : null
+                upi_id: method === 'upi' ? 'artist@upi' : null,
+                host_token: hostToken || ''
             })
         });
 
@@ -656,6 +659,7 @@ function endJukebox() {
         closeSocket();
         currentSession = null;
         currentUser = null;
+        hostToken = null;
         showJukeboxScreen('jukebox-home');
     }
 }
@@ -664,6 +668,7 @@ function leaveJukebox() {
     closeSocket();
     currentSession = null;
     currentUser = null;
+    hostToken = null;
     showJukeboxScreen('jukebox-home');
 }
 
@@ -681,6 +686,7 @@ async function resumeJukebox(event) {
         });
         currentSession = sessionCode;
         currentUser = data.user_role;
+        hostToken = data.host_token || null;
 
         if (data.user_role.role === 'host') {
             enterHostDashboard(data.session.name, sessionCode, data.join_url, data.qr_code);
@@ -1115,7 +1121,7 @@ function renderPlaylist() {
     container.innerHTML = playlist.map((track, index) => `
         <div class="playlist-item" data-index="${index}">
             <span class="track-number">${index + 1}</span>
-            <span class="track-title">${track.name}</span>
+            <span class="track-title">${esc(track.name)}</span>
             <button class="remove-btn" onclick="removeFromPlaylist(${index})">✕</button>
         </div>
     `).join('');
