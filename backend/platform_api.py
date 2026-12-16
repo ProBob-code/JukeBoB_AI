@@ -70,8 +70,20 @@ class Store:
         with self.lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            text = json.dumps(self.data, ensure_ascii=False)
+            tmp.write_text(text, encoding="utf-8")
+            # Windows: antivirus or a sync client (OneDrive) can hold the file for a moment
+            for attempt in range(8):
+                try:
+                    os.replace(tmp, self.path)
+                    return
+                except PermissionError:
+                    time.sleep(0.05 * (attempt + 1))
+            self.path.write_text(text, encoding="utf-8")
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 db = Store(DATA_FILE)
