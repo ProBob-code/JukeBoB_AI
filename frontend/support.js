@@ -37,11 +37,10 @@
     var s = document.currentScript && document.currentScript.src;
     return s ? s.slice(0, s.lastIndexOf('/') + 1) : '';
   })();
-  // The website hero's spray-paint atlases were not included in the handoff: use a blank image.
-  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  // Anything else is served from frontend/_blob/<hash> (the website hero's stencil sheets go there).
   function fixBlobs(src) {
     return src
-      .replace(/\/_blob\/([a-f0-9]{32})/g, function (m, h) { return BLOBS[h] ? BASE + BLOBS[h] : BLANK; })
+      .replace(/\/_blob\/([a-f0-9]{32})/g, function (m, h) { return BASE + (BLOBS[h] || '_blob/' + h); })
       // Claude Design fills this placeholder with the hero patch image at export time.
       .replace(/'__PATCH__'/g, "'" + BASE + BLOBS['a19038b6458c535283293302b523c6ea'] + "'");
   }

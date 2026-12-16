@@ -243,7 +243,9 @@ class Component extends DCLogic {
     var patch = new Image(); patch.src = '__PATCH__';
     // one sprite sheet of stencils per scene; load the current and the next one only
     var sheets = [];
-    function load(n) { if (!sheets[n]) { var im = new Image(); im.decoding = 'async'; im.src = SCENES[n].atlas; sheets[n] = im; } return sheets[n]; }
+    function fail() { if (self._dead) return; self._dead = true; if (self._raf) cancelAnimationFrame(self._raf); cv.style.display = 'none'; }
+    // a missing stencil sheet: drop the spray animation and keep the static graffiti hero
+    function load(n) { if (!sheets[n]) { var im = new Image(); im.decoding = 'async'; im.onerror = fail; im.onload = function () { if (im.naturalWidth < 8) fail(); }; im.src = SCENES[n].atlas; sheets[n] = im; } return sheets[n]; }
     function ready(n) { var im = load(n); return im.complete && im.naturalWidth > 0; }
     function put(c, n, s, dx, dy) { var a = s.a; c.drawImage(sheets[n], a[0], a[1], a[2], a[3], s.x + (dx || 0), s.y + (dy || 0), s.w, s.h); }
 
@@ -252,7 +254,7 @@ class Component extends DCLogic {
     function newScene(n) {
       scene = n; clear(wall); clear(drip); drips = [];
       var t = 0, canCol = null;
-      load((n + 1) % SCENES.length); for (var k = 0; k < sheets.length; k++) if (sheets[k] && k !== n && k !== (n + 1) % SCENES.length) { sheets[k].src = ''; sheets[k] = null; }
+      load((n + 1) % SCENES.length); for (var k = 0; k < sheets.length; k++) if (sheets[k] && k !== n && k !== (n + 1) % SCENES.length) { sheets[k].onerror = sheets[k].onload = null; sheets[k].src = ''; sheets[k] = null; }
       plan = SCENES[n].st.map(function (s, i) {
         var small = s.w * s.h < 9000, flick = s.kind === 'touches';
         var sig = small ? clamp(Math.max(s.w, s.h) * 0.3, 8, 18) : clamp(Math.min(s.w, s.h) * 0.16, 14, 30);
