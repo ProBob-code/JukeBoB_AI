@@ -59,3 +59,6 @@ temp/
 
 # Runtime party state written by the backend
 backend/data/state.json
+# Accounts, wallets and parties written by the platform API
+backend/data/platform.json
+backend/data/*.tmp

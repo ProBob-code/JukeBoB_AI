@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/logo-icon.png">
+<title>JukeBoB home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&amp;family=Permanent+Marker&amp;family=Saira+Stencil+One&amp;family=Space+Grotesk:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111010}
+a{color:#FFDE59}a:hover{color:#FDF9F5}
+.wall-dark{background-color:#141214;background-image:url(/_blob/a3bc1f3103b119acebcba58022aaf7e2);background-size:cover;background-position:center}
+.jb-patch{background:url(/_blob/a19038b6458c535283293302b523c6ea) center/100% 100% no-repeat}
+.wall-yellow{background-color:#FFDE59;background-image:url(/_blob/462d7bb0dd4dc0b58d7f1fa3d0d6f114);background-size:1100px auto;background-repeat:repeat}
+</style>
+</helmet>
+<div style="font-family: 'Space Grotesk', system-ui, sans-serif; color: #FDF9F5; background: #111010; min-width: 0; overflow-x: hidden">
+
+  <!-- HERO on graffiti wall -->
+  <section class="wall-dark" style="position: relative; overflow: hidden; border-bottom: 4px solid #111010">
+    <nav style="max-width: 1280px; margin: 0 auto; padding: 24px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <a href="#top" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #FDF9F5">
+        <img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="" style="width: 48px; height: 48px; border: 3px solid #111010; border-radius: 12px; transform: rotate(-6deg); box-shadow: 4px 4px 0 #111010">
+        <span style="font-family: 'Bowlby One', sans-serif; font-size: 26px; letter-spacing: 0.02em">JUKEBOB</span>
+      </a>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+        <a href="#jukebox" style="color: #FDF9F5; text-decoration: none; font-weight: 700; padding: 12px 14px">Jukebox</a>
+        <a href="#jam" style="color: #FDF9F5; text-decoration: none; font-weight: 700; padding: 12px 14px">JAM</a>
+        <a href="#aidj" style="color: #FDF9F5; text-decoration: none; font-weight: 700; padding: 12px 14px">AI DJ</a>
+        <a href="#wtpt" style="color: #FDF9F5; text-decoration: none; font-weight: 700; padding: 12px 14px">WTPT</a>
+        <a href="app.html?login=1" style="color: #FDF9F5; text-decoration: none; font-weight: 700; padding: 12px 14px">Log in</a>
+        <a href="app.html?go=join" style="margin-left: 8px; background: {{pop}}; color: #111010; text-decoration: none; font-weight: 700; padding: 12px 20px; border: 3px solid #111010; border-radius: 999px; box-shadow: 4px 4px 0 #111010">Join a party</a>
+      </div>
+    </nav>
+
+    <div style="max-width: 1280px; margin: 0 auto; padding: 48px 32px 112px; display: flex; flex-wrap: wrap; align-items: center; gap: 48px">
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+        <span style="align-self: flex-start; font-family: 'Permanent Marker', cursive; font-size: 22px; color: #111010; background: #FDF9F5; padding: 6px 16px; border: 3px solid #111010; transform: rotate(-3deg); box-shadow: 4px 4px 0 {{pop}}">live party OS · crowd runs the playlist</span>
+        <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0">Turn every guest into the DJ.</h1>
+        <div class="jb-patch" style="width: calc(100% + 24px); max-width: 860px; margin-left: -12px; aspect-ratio: 820 / 480; transform: rotate(-1.5deg)"><canvas ref="{{setCanvas}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas></div>
+        <p style="margin: 0; max-width: 560px; font-size: 21px; line-height: 1.5; color: #FDF9F5; background: rgba(17,16,16,0.72); padding: 14px 18px; border-left: 0; border-radius: 14px">Scan, request, vote, bid and react. The crowd builds the queue, the host gets paid.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 16px">
+          <a href="app.html?go=create" style="display: inline-flex; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box; padding: 0 28px; background: #FFDE59; color: #111010; text-decoration: none; font-family: 'Bowlby One', sans-serif; font-size: 20px; border: 4px solid #111010; border-radius: 16px; box-shadow: 6px 6px 0 #111010">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v4"></path></svg>
+            Host a party
+          </a>
+          <a href="app.html?go=join" style="display: inline-flex; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box; padding: 0 28px; background: {{pop}}; color: #111010; text-decoration: none; font-family: 'Bowlby One', sans-serif; font-size: 20px; border: 4px solid #111010; border-radius: 16px; box-shadow: 6px 6px 0 #111010">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3M21 14v7h-7"></path></svg>
+            Join with a code
+          </a>
+        </div>
+      </div>
+
+      <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0; position: relative">
+        <img src="/_blob/3178a6170fb80d6f64ab0881eb03fa16" alt="JukeBoB logo" style="width: 100%; max-width: 320px; aspect-ratio: 1 / 1; object-fit: cover; border: 5px solid #111010; border-radius: 28px; transform: rotate(5deg); box-shadow: 12px 12px 0 {{pop}}">
+        <div style="width: 100%; max-width: 320px; margin-top: -48px; transform: rotate(-3deg); background: #FDF9F5; color: #111010; border: 4px solid #111010; border-radius: 20px; box-shadow: 8px 8px 0 #111010; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+            <span style="font-family: 'Permanent Marker', cursive; font-size: 16px; color: #7A3CFF">now playing</span>
+            <span style="font-size: 13px; font-weight: 700; background: #111010; color: #FFDE59; padding: 4px 10px; border-radius: 999px">Top bid · 45 coins</span>
+          </div>
+          <div style="font-family: 'Bowlby One', sans-serif; font-size: 22px; line-height: 1.1">Your song, next up</div>
+          <div style="font-size: 15px; font-weight: 500">requested by you, picked by the crowd</div>
+          <div style="display: flex; align-items: center; gap: 10px">
+            <span style="font-size: 13px; font-weight: 700">HYPE</span>
+            <div style="flex: 1; height: 14px; border: 3px solid #111010; border-radius: 999px; overflow: hidden; background: #FFFFFF">
+              <div style="width: 82%; height: 100%; background: #FF2E88"></div>
+            </div>
+            <span style="font-size: 13px; font-weight: 700">82%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tape marquee -->
+  <div style="background: #FFDE59; color: #111010; border-bottom: 4px solid #111010; overflow: hidden; transform: rotate(-1.2deg); margin: -14px -20px 0; position: relative">
+    <div style="display: flex; gap: 28px; padding: 14px 32px; white-space: nowrap; font-family: 'Bowlby One', sans-serif; font-size: 20px; align-items: center">
+      <span>Crowd votes reorder the queue</span><span aria-hidden="true">✶</span>
+      <span>Bid to set the vibe</span><span aria-hidden="true">✶</span>
+      <span>Pay only if it plays</span><span aria-hidden="true">✶</span>
+      <span>Live hype meter</span><span aria-hidden="true">✶</span>
+      <span>Scan-to-join QR</span><span aria-hidden="true">✶</span>
+      <span>Instant UPI payouts</span><span aria-hidden="true">✶</span>
+      <span>Strum chords, get a beat</span>
+    </div>
+  </div>
+
+  <!-- Four ways to party -->
+  <section class="wall-yellow" style="color: #111010; border-bottom: 4px solid #111010">
+    <div style="max-width: 1280px; margin: 0 auto; padding: 112px 32px 112px; display: flex; flex-direction: column; gap: 48px">
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+        <h2 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: clamp(40px, 5vw, 72px); line-height: 1">Four ways<br>to turn it up</h2>
+        <p style="margin: 0; max-width: 420px; font-size: 19px; line-height: 1.5; font-weight: 500">One app for the whole night: run the queue, jam a beat, mix two decks, then find the next party.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px">
+        <a id="jukebox" href="#jukebox" style="text-decoration: none; color: #111010; background: #FDF9F5; border: 4px solid #111010; border-radius: 24px; box-shadow: 8px 8px 0 #111010; display: flex; flex-direction: column; overflow: hidden; transform: rotate(-1.5deg)">
+          <div style="background: #FF2E88; border-bottom: 4px solid #111010; padding: 20px 22px; display: flex; justify-content: space-between; align-items: center">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#111010" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+            <span style="font-family: 'Permanent Marker', cursive; font-size: 26px">01</span>
+          </div>
+          <div style="padding: 22px; display: flex; flex-direction: column; gap: 10px; flex: 1">
+            <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 30px">Jukebox</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45">Crowd-powered queue with votes, Vibe Auction bids and live reactions.</p>
+            <span style="margin-top: auto; padding-top: 8px; font-weight: 700; font-size: 17px">Open the queue →</span>
+          </div>
+        </a>
+
+        <a id="jam" href="#jam" style="text-decoration: none; color: #111010; background: #FDF9F5; border: 4px solid #111010; border-radius: 24px; box-shadow: 8px 8px 0 #111010; display: flex; flex-direction: column; overflow: hidden; transform: rotate(1deg)">
+          <div style="background: #7A3CFF; border-bottom: 4px solid #111010; padding: 20px 22px; display: flex; justify-content: space-between; align-items: center; color: #FDF9F5">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FDF9F5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h2M6 8v8M10 5v14M14 9v6M18 7v10M22 12h-2"></path></svg>
+            <span style="font-family: 'Permanent Marker', cursive; font-size: 26px">02</span>
+          </div>
+          <div style="padding: 22px; display: flex; flex-direction: column; gap: 10px; flex: 1">
+            <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 30px">JAM</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45">Play a chord progression and get a beat in your tempo, key and style.</p>
+            <span style="margin-top: auto; padding-top: 8px; font-weight: 700; font-size: 17px">Start jamming →</span>
+          </div>
+        </a>
+
+        <a id="aidj" href="#aidj" style="text-decoration: none; color: #111010; background: #FDF9F5; border: 4px solid #111010; border-radius: 24px; box-shadow: 8px 8px 0 #111010; display: flex; flex-direction: column; overflow: hidden; transform: rotate(-0.8deg)">
+          <div style="background: #2EE6FF; border-bottom: 4px solid #111010; padding: 20px 22px; display: flex; justify-content: space-between; align-items: center">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#111010" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"></path><rect x="2" y="14" width="5" height="7" rx="2"></rect><rect x="17" y="14" width="5" height="7" rx="2"></rect></svg>
+            <span style="font-family: 'Permanent Marker', cursive; font-size: 26px">03</span>
+          </div>
+          <div style="padding: 22px; display: flex; flex-direction: column; gap: 10px; flex: 1">
+            <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 30px">AI DJ</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45">Two decks, live waveforms and auto-crossfade mixing. Zero dead air.</p>
+            <span style="margin-top: auto; padding-top: 8px; font-weight: 700; font-size: 17px">Hit the decks →</span>
+          </div>
+        </a>
+
+        <a id="wtpt" href="#wtpt" style="text-decoration: none; color: #111010; background: #FDF9F5; border: 4px solid #111010; border-radius: 24px; box-shadow: 8px 8px 0 #111010; display: flex; flex-direction: column; overflow: hidden; transform: rotate(1.6deg)">
+          <div style="background: #111010; border-bottom: 4px solid #111010; padding: 20px 22px; display: flex; justify-content: space-between; align-items: center; color: #FFDE59">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FFDE59" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+            <span style="font-family: 'Permanent Marker', cursive; font-size: 26px">04</span>
+          </div>
+          <div style="padding: 22px; display: flex; flex-direction: column; gap: 10px; flex: 1">
+            <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 30px">WTPT</h3>
+            <p style="margin: 0; font-size: 17px; line-height: 1.45">Where's the party tonight? DJ nights, karaoke and gigs near you.</p>
+            <span style="margin-top: auto; padding-top: 8px; font-weight: 700; font-size: 17px">Find tonight →</span>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section style="background: #111010; color: #FDF9F5; border-bottom: 4px solid #111010">
+    <div style="max-width: 1280px; margin: 0 auto; padding: 112px 32px; display: flex; flex-direction: column; gap: 56px">
+      <h2 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: clamp(40px, 5vw, 72px); line-height: 1">How the night <span style="color: #FFDE59">goes down</span></h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 40px">
+        <div style="display: flex; flex-direction: column; gap: 14px; border-top: 4px solid #FFDE59; padding-top: 20px">
+          <span style="font-family: 'Permanent Marker', cursive; font-size: 72px; line-height: 1; color: #FFDE59">1</span>
+          <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 26px">Host scans in</h3>
+          <p style="margin: 0; font-size: 18px; line-height: 1.5; color: #E6E0D6">Create a party and throw the QR code on the big screen.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px; border-top: 4px solid #FF2E88; padding-top: 20px">
+          <span style="font-family: 'Permanent Marker', cursive; font-size: 72px; line-height: 1; color: #FF2E88">2</span>
+          <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 26px">Crowd takes over</h3>
+          <p style="margin: 0; font-size: 18px; line-height: 1.5; color: #E6E0D6">Guests request, vote, bid and react live. The best tracks rise.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px; border-top: 4px solid #2EE6FF; padding-top: 20px">
+          <span style="font-family: 'Permanent Marker', cursive; font-size: 72px; line-height: 1; color: #2EE6FF">3</span>
+          <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 26px">Host gets paid</h3>
+          <p style="margin: 0; font-size: 18px; line-height: 1.5; color: #E6E0D6">Winning bids are charged only when songs play. Cash out over UPI.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Closing CTA on the wall -->
+  <section id="join" class="wall-dark" style="border-bottom: 4px solid #111010">
+    <div style="max-width: 1280px; margin: 0 auto; padding: 128px 32px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 32px; position: relative">
+      <h2 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: clamp(44px, 6vw, 92px); line-height: 0.98; text-shadow: 5px 5px 0 #111010">The crowd is<br><span style="display: inline-block; background: {{pop}}; color: #111010; padding: 0 20px 4px; border: 4px solid #111010; transform: rotate(2deg); text-shadow: none; box-shadow: 8px 8px 0 #111010">waiting.</span></h2>
+      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 16px">
+        <a href="app.html?go=create" style="display: inline-flex; align-items: center; min-height: 60px; box-sizing: border-box; padding: 0 30px; background: #FFDE59; color: #111010; text-decoration: none; font-family: 'Bowlby One', sans-serif; font-size: 20px; border: 4px solid #111010; border-radius: 16px; box-shadow: 6px 6px 0 #111010">Host a party</a>
+        <a href="app.html?go=join" style="display: inline-flex; align-items: center; min-height: 60px; box-sizing: border-box; padding: 0 30px; background: #FDF9F5; color: #111010; text-decoration: none; font-family: 'Bowlby One', sans-serif; font-size: 20px; border: 4px solid #111010; border-radius: 16px; box-shadow: 6px 6px 0 #111010">Join with a code</a>
+      </div><footer style="background: #111010; color: #E6E0D6; text-align: start; width: 703px; height: 115px; box-sizing: border-box; max-width: none; max-height: none; flex-grow: 0; flex-shrink: 0; flex-basis: auto; position: relative">
+    
+  </footer>
+    <div style="max-width: 1280px; margin: 0 auto; padding: 40px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; font-size: 15px; position: absolute; left: 0px; top: 454px; font-family: &quot;Space Grotesk&quot;, system-ui, sans-serif; color: rgb(230, 224, 214); text-align: start; width: 1328px">
+      <span style="font-family: 'Bowlby One', sans-serif; font-size: 22px; color: #FFDE59">JUKEBOB</span>
+      <div style="display: flex; flex-wrap: wrap; gap: 20px">
+        <a href="About.dc.html" style="color: #E6E0D6">About</a>
+        <a href="About.dc.html" style="color: #E6E0D6">Press</a>
+        <a href="About.dc.html" style="color: #E6E0D6">Careers</a>
+        <a href="Privacy.dc.html" style="color: #E6E0D6">Privacy</a>
+        <a href="Terms.dc.html" style="color: #E6E0D6">Terms</a>
+      </div>
+      <span>Made loud in Bengaluru</span>
+    </div></div>
+  </section>
+
+  
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pop":{"editor":"color","default":"#FF2E88","options":["#FF2E88","#7A3CFF","#2EE6FF"]},"$preview":{"width":1440,"height":3000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.setCanvas = (el) => {
+      if (el && el !== this._cv) { this._cv = el; this._dead = false; this.runSpray(el); }
+    };
+  }
+  componentWillUnmount() {
+    this._dead = true;
+    if (this._raf) cancelAnimationFrame(this._raf);
+  }
+  runSpray(cv) {
+    var self = this;
+    var W = 820, H = 480;
+    var SCENES = [{"atlas": "/_blob/9d8c866c0dc0836c846feadcdf278dcd", "st": [{"kind": "wall-blobs", "x": 176.5, "y": 0.0, "w": 643.5, "h": 480.0, "p": [["#7a3cff", 0, 1]], "a": [0, 0, 901, 672]}, {"kind": "wall-blobs", "x": 0.0, "y": 15.0, "w": 265.0, "h": 264.5, "p": [["#22d3ee", 0, 1]], "a": [1028, 3129, 371, 370]}, {"kind": "char-base", "x": 602.5, "y": 139.0, "w": 217.5, "h": 296.0, "p": [["#f5efe3", 0, 1]], "a": [1257, 2557, 304, 414]}, {"kind": "char-base", "x": 558.0, "y": 218.5, "w": 262.0, "h": 138.0, "p": [["#7a3cff", 0, 1]], "a": [1677, 3536, 367, 193]}, {"kind": "char-base", "x": 596.5, "y": 116.0, "w": 223.5, "h": 103.5, "p": [["#ff2e88", 0, 1]], "a": [306, 3777, 313, 145]}, {"kind": "char-base", "x": 602.5, "y": 238.5, "w": 217.5, "h": 104.0, "p": [["#22d3ee", 0, 1]], "a": [0, 3777, 304, 146]}, {"kind": "char-base", "x": 587.5, "y": 107.0, "w": 232.5, "h": 112.0, "p": [["#111010", 0, 1]], "a": [2046, 3536, 326, 157]}, {"kind": "char-shade", "x": 622.5, "y": 170.0, "w": 191.0, "h": 258.0, "p": [["#ddd3ee", 0, 1]], "a": [1401, 3129, 267, 361]}, {"kind": "char-shade", "x": 558.0, "y": 283.5, "w": 262.0, "h": 74.0, "p": [["#4b1fb8", 0, 1]], "a": [621, 3777, 367, 104]}, {"kind": "char-shade", "x": 631.0, "y": 106.5, "w": 189.0, "h": 40.5, "p": [["#b0125c", 0, 1]], "a": [0, 3925, 265, 57]}, {"kind": "char-shade", "x": 790.0, "y": 161.0, "w": 30.0, "h": 252.5, "p": [["#cfc5e6", 0, 1]], "a": [1670, 3129, 42, 354]}, {"kind": "char-line", "x": 553.5, "y": 134.0, "w": 266.5, "h": 306.0, "p": [["#111010", 0, 1]], "a": [882, 2557, 373, 428]}, {"kind": "cutback", "x": 6.0, "y": 44.5, "w": 653.5, "h": 417.0, "p": [["#fdf7ea", 0, 1]], "a": [806, 1948, 915, 584]}, {"kind": "outline-3d", "x": 20.5, "y": 49.5, "w": 628.5, "h": 407.5, "p": [["#111010", 0, 1]], "a": [0, 2557, 880, 570]}, {"kind": "outline-3d", "x": 46.0, "y": 197.0, "w": 599.0, "h": 171.0, "p": [["#5b21b6", 0, 1]], "a": [0, 3536, 839, 239]}, {"kind": "piece-fill", "x": 29.0, "y": 199.5, "w": 595.5, "h": 148.5, "p": [["#ffe14d", 0, 0.47], ["#ff8a1f", 0.19, 0.81], ["#ff2e88", 0.53, 1]], "a": [841, 3536, 834, 208]}, {"kind": "tag-fill", "x": 208.0, "y": 395.0, "w": 303.0, "h": 53.0, "p": [["#22d3ee", 0, 1]], "a": [1404, 3777, 424, 74]}, {"kind": "tag-fill", "x": 46.5, "y": 54.0, "w": 294.0, "h": 66.5, "p": [["#ff2e88", 0, 1]], "a": [990, 3777, 412, 93]}, {"kind": "shine", "x": 33.5, "y": 143.0, "w": 733.0, "h": 289.0, "p": [["#ffffff", 0, 1]], "a": [0, 3129, 1026, 405]}, {"kind": "shine", "x": 660.5, "y": 238.5, "w": 119.5, "h": 45.5, "p": [["#ff2e88", 0, 1]], "a": [2016, 3777, 167, 64]}, {"kind": "shine", "x": 656.0, "y": 243.0, "w": 106.5, "h": 237.0, "p": [["#f5efe3", 0, 1]], "a": [1714, 3129, 149, 332]}, {"kind": "touches", "x": 24.0, "y": 8.5, "w": 785.0, "h": 466.0, "p": [["#111010", 0, 1]], "a": [903, 0, 1099, 652]}, {"kind": "touches", "x": 12.5, "y": 11.0, "w": 731.5, "h": 459.5, "p": [["#ffffff", 0, 1]], "a": [0, 674, 1024, 643]}, {"kind": "touches", "x": 20.5, "y": 14.5, "w": 728.5, "h": 456.5, "p": [["#7a3cff", 0, 1]], "a": [1026, 674, 1020, 639]}, {"kind": "touches", "x": 7.0, "y": 16.5, "w": 799.5, "h": 448.0, "p": [["#22d3ee", 0, 1]], "a": [0, 1319, 1119, 627]}, {"kind": "touches", "x": 8.0, "y": 11.0, "w": 812.0, "h": 446.0, "p": [["#ff2e88", 0, 1]], "a": [1121, 1319, 1137, 624]}, {"kind": "touches", "x": 18.0, "y": 30.0, "w": 574.0, "h": 433.5, "p": [["#ff6a1a", 0, 1]], "a": [0, 1948, 804, 607]}, {"kind": "stamp0", "x": 642.5, "y": 11.5, "w": 41.0, "h": 41.0, "p": [["#ff2e88", 0, 1]], "a": [267, 3925, 57, 57]}, {"kind": "stamp1", "x": 61.5, "y": 140.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [431, 3925, 43, 43]}, {"kind": "stamp2", "x": 716.5, "y": 3.5, "w": 35.0, "h": 35.0, "p": [["#ff2e88", 0, 1]], "a": [380, 3925, 49, 49]}, {"kind": "stamp3", "x": 10.5, "y": 166.5, "w": 37.0, "h": 37.0, "p": [["#ffffff", 0, 1]], "a": [326, 3925, 52, 52]}, {"kind": "stamp4", "x": 502.5, "y": 125.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [476, 3925, 43, 43]}, {"kind": "stamp5", "x": 30.5, "y": 140.5, "w": 131.5, "h": 49.0, "p": [["#111010", 0, 1]], "a": [1830, 3777, 184, 69]}]}, {"atlas": "/_blob/2151cb759b9995da32f78ffc74430aba", "st": [{"kind": "wall-blobs", "x": 0.0, "y": 25.5, "w": 529.0, "h": 454.5, "p": [["#22d3ee", 0, 1]], "a": [0, 659, 741, 636]}, {"kind": "wall-blobs", "x": 409.5, "y": 0.0, "w": 410.5, "h": 270.5, "p": [["#ff2e88", 0, 1]], "a": [1551, 2528, 575, 379]}, {"kind": "char-base", "x": 60.0, "y": 155.5, "w": 317.0, "h": 215.5, "p": [["#ff2e88", 0, 1]], "a": [457, 3101, 444, 302]}, {"kind": "char-base", "x": 87.5, "y": 188.0, "w": 260.0, "h": 132.0, "p": [["#ffffff", 0, 1]], "a": [1433, 3416, 364, 185]}, {"kind": "char-base", "x": 120.5, "y": 99.5, "w": 172.0, "h": 78.0, "p": [["#7a3cff", 0, 1]], "a": [1034, 3702, 241, 109]}, {"kind": "char-base", "x": 114.5, "y": 93.5, "w": 184.0, "h": 84.5, "p": [["#111010", 0, 1]], "a": [380, 3702, 258, 118]}, {"kind": "char-base", "x": 88.0, "y": 171.5, "w": 245.5, "h": 37.5, "p": [["#ffb020", 0, 1]], "a": [0, 3831, 344, 52]}, {"kind": "char-shade", "x": 72.5, "y": 301.5, "w": 304.5, "h": 69.5, "p": [["#c2105f", 0, 1]], "a": [1277, 3702, 426, 97]}, {"kind": "char-shade", "x": 331.5, "y": 159.5, "w": 45.0, "h": 185.0, "p": [["#d41570", 0, 1]], "a": [688, 3416, 63, 259]}, {"kind": "char-line", "x": 56.0, "y": 151.5, "w": 325.0, "h": 223.5, "p": [["#111010", 0, 1]], "a": [0, 3101, 455, 313]}, {"kind": "cutback", "x": 306.5, "y": 20.0, "w": 513.5, "h": 460.0, "p": [["#fdf7ea", 0, 1]], "a": [1132, 0, 719, 644]}, {"kind": "outline-3d", "x": 322.5, "y": 26.5, "w": 497.5, "h": 451.0, "p": [["#111010", 0, 1]], "a": [743, 659, 696, 631]}, {"kind": "outline-3d", "x": 330.0, "y": 158.5, "w": 490.0, "h": 203.0, "p": [["#be185d", 0, 1]], "a": [0, 3416, 686, 284]}, {"kind": "piece-fill", "x": 332.0, "y": 161.5, "w": 484.0, "h": 176.5, "p": [["#22d3ee", 0, 0.47], ["#2563ff", 0.19, 0.81], ["#7a3cff", 0.53, 1]], "a": [753, 3416, 678, 247]}, {"kind": "tag-fill", "x": 443.0, "y": 33.0, "w": 280.0, "h": 78.5, "p": [["#ff2e88", 0, 1]], "a": [640, 3702, 392, 110]}, {"kind": "tag-fill", "x": 380.0, "y": 377.0, "w": 270.0, "h": 91.0, "p": [["#7a3cff", 0, 1]], "a": [0, 3702, 378, 127]}, {"kind": "shine", "x": 27.5, "y": 99.5, "w": 779.5, "h": 211.0, "p": [["#ffffff", 0, 1]], "a": [903, 3101, 1091, 295]}, {"kind": "shine", "x": 0.0, "y": 223.0, "w": 45.5, "h": 122.5, "p": [["#22d3ee", 0, 1]], "a": [1799, 3416, 64, 172]}, {"kind": "shine", "x": 27.5, "y": 100.0, "w": 344.0, "h": 298.0, "p": [["#ff2e88", 0, 1]], "a": [1067, 2528, 482, 417]}, {"kind": "shine", "x": 20.5, "y": 92.5, "w": 357.5, "h": 101.5, "p": [["#111010", 0, 1]], "a": [1865, 3416, 500, 142]}, {"kind": "touches", "x": 8.5, "y": 8.5, "w": 807.5, "h": 469.5, "p": [["#111010", 0, 1]], "a": [0, 0, 1130, 657]}, {"kind": "touches", "x": 14.0, "y": 44.0, "w": 797.0, "h": 427.0, "p": [["#7a3cff", 0, 1]], "a": [0, 1928, 1116, 598]}, {"kind": "touches", "x": 7.0, "y": 3.5, "w": 806.0, "h": 449.5, "p": [["#22d3ee", 0, 1]], "a": [0, 1297, 1128, 629]}, {"kind": "touches", "x": 32.5, "y": 12.5, "w": 774.0, "h": 447.0, "p": [["#ff2e88", 0, 1]], "a": [1130, 1297, 1084, 626]}, {"kind": "touches", "x": 14.5, "y": 49.5, "w": 760.5, "h": 408.0, "p": [["#ffffff", 0, 1]], "a": [0, 2528, 1065, 571]}, {"kind": "touches", "x": 20.5, "y": 27.5, "w": 772.5, "h": 418.0, "p": [["#ff6a1a", 0, 1]], "a": [1118, 1928, 1082, 585]}, {"kind": "stamp0", "x": 193.5, "y": 11.5, "w": 39.0, "h": 39.0, "p": [["#22d3ee", 0, 1]], "a": [1929, 3702, 55, 55]}, {"kind": "stamp1", "x": 736.5, "y": 426.5, "w": 31.0, "h": 31.0, "p": [["#ff2e88", 0, 1]], "a": [346, 3831, 43, 43]}, {"kind": "stamp2", "x": 784.5, "y": 427.5, "w": 35.5, "h": 41.0, "p": [["#ff2e88", 0, 1]], "a": [1877, 3702, 50, 57]}, {"kind": "stamp3", "x": 23.5, "y": 422.5, "w": 39.0, "h": 39.0, "p": [["#ff2e88", 0, 1]], "a": [1986, 3702, 55, 55]}, {"kind": "stamp4", "x": 1.5, "y": 121.5, "w": 39.0, "h": 39.0, "p": [["#ffffff", 0, 1]], "a": [2043, 3702, 55, 55]}, {"kind": "stamp5", "x": 333.5, "y": 115.5, "w": 121.5, "h": 49.0, "p": [["#111010", 0, 1]], "a": [1705, 3702, 170, 69]}]}, {"atlas": "/_blob/67e696af5f99a75725317142cbcd4a81", "st": [{"kind": "wall-blobs", "x": 450.5, "y": 37.0, "w": 369.5, "h": 436.0, "p": [["#ff2e88", 0, 1]], "a": [1105, 1310, 517, 610]}, {"kind": "wall-blobs", "x": 0.0, "y": 85.5, "w": 316.5, "h": 394.5, "p": [["#a3e635", 0, 1]], "a": [1021, 1926, 443, 552]}, {"kind": "char-base", "x": 579.0, "y": 144.5, "w": 193.0, "h": 307.5, "p": [["#7a3cff", 0, 1]], "a": [1578, 2528, 270, 430]}, {"kind": "char-base", "x": 584.5, "y": 279.5, "w": 172.5, "h": 117.0, "p": [["#22d3ee", 0, 1]], "a": [1021, 3400, 241, 164]}, {"kind": "char-base", "x": 631.5, "y": 148.0, "w": 109.0, "h": 121.0, "p": [["#ffffff", 0, 1]], "a": [866, 3400, 153, 169]}, {"kind": "char-base", "x": 641.5, "y": 70.5, "w": 115.0, "h": 74.0, "p": [["#ffb020", 0, 1]], "a": [1330, 3400, 161, 104]}, {"kind": "char-base", "x": 631.5, "y": 127.5, "w": 109.5, "h": 141.5, "p": [["#f1f1f4", 0, 1]], "a": [711, 3400, 153, 198]}, {"kind": "char-base", "x": 727.0, "y": 144.5, "w": 34.5, "h": 18.0, "p": [["#111010", 0, 1]], "a": [202, 3676, 48, 25]}, {"kind": "char-shade", "x": 703.5, "y": 172.0, "w": 68.5, "h": 280.0, "p": [["#4b1fb8", 0, 1]], "a": [2259, 2528, 96, 392]}, {"kind": "char-shade", "x": 711.5, "y": 297.0, "w": 45.5, "h": 99.5, "p": [["#0e9fb6", 0, 1]], "a": [1264, 3400, 64, 139]}, {"kind": "char-shade", "x": 641.5, "y": 112.5, "w": 115.0, "h": 32.0, "p": [["#e08a00", 0, 1]], "a": [2226, 3400, 161, 45]}, {"kind": "char-shade", "x": 654.5, "y": 152.0, "w": 81.5, "h": 25.5, "p": [["#c8c8d0", 0, 1]], "a": [86, 3676, 114, 36]}, {"kind": "char-line", "x": 575.0, "y": 67.0, "w": 201.0, "h": 389.0, "p": [["#111010", 0, 1]], "a": [1466, 1926, 281, 545]}, {"kind": "cutback", "x": 0.5, "y": 38.0, "w": 578.0, "h": 364.5, "p": [["#fdf7ea", 0, 1]], "a": [0, 2528, 809, 510]}, {"kind": "outline-3d", "x": 18.5, "y": 44.0, "w": 546.5, "h": 344.5, "p": [["#111010", 0, 1]], "a": [811, 2528, 765, 482]}, {"kind": "outline-3d", "x": 31.5, "y": 168.5, "w": 529.0, "h": 216.0, "p": [["#9f1239", 0, 1]], "a": [1081, 3040, 741, 302]}, {"kind": "piece-fill", "x": 29.0, "y": 163.0, "w": 506.5, "h": 196.0, "p": [["#a3e635", 0, 0.47], ["#14b8a6", 0.19, 0.81], ["#2563ff", 0.53, 1]], "a": [0, 3400, 709, 274]}, {"kind": "tag-fill", "x": 44.0, "y": 49.0, "w": 233.5, "h": 73.0, "p": [["#ff6a1a", 0, 1]], "a": [1493, 3400, 327, 102]}, {"kind": "tag-fill", "x": 323.0, "y": 109.0, "w": 171.5, "h": 51.5, "p": [["#7a3cff", 0, 1]], "a": [1822, 3400, 240, 72]}, {"kind": "shine", "x": 37.5, "y": 168.0, "w": 770.5, "h": 255.5, "p": [["#ffffff", 0, 1]], "a": [0, 3040, 1079, 358]}, {"kind": "shine", "x": 537.5, "y": 101.0, "w": 282.5, "h": 376.0, "p": [["#7a3cff", 0, 1]], "a": [1749, 1926, 396, 526]}, {"kind": "shine", "x": 529.0, "y": 97.5, "w": 291.0, "h": 304.0, "p": [["#111010", 0, 1]], "a": [1850, 2528, 407, 426]}, {"kind": "touches", "x": 16.5, "y": 0.0, "w": 792.0, "h": 468.0, "p": [["#111010", 0, 1]], "a": [904, 0, 1109, 655]}, {"kind": "touches", "x": 248.5, "y": 11.5, "w": 550.0, "h": 456.0, "p": [["#22d3ee", 0, 1]], "a": [0, 670, 770, 638]}, {"kind": "touches", "x": 19.5, "y": 34.0, "w": 788.0, "h": 438.5, "p": [["#ffffff", 0, 1]], "a": [0, 1310, 1103, 614]}, {"kind": "touches", "x": 46.5, "y": 0.0, "w": 644.0, "h": 477.0, "p": [["#ff2e88", 0, 1]], "a": [0, 0, 902, 668]}, {"kind": "touches", "x": 92.0, "y": 25.0, "w": 728.0, "h": 428.5, "p": [["#7a3cff", 0, 1]], "a": [0, 1926, 1019, 600]}, {"kind": "touches", "x": 17.0, "y": 12.5, "w": 790.0, "h": 451.0, "p": [["#ff6a1a", 0, 1]], "a": [772, 670, 1106, 631]}, {"kind": "stamp0", "x": 439.5, "y": 401.5, "w": 35.0, "h": 35.0, "p": [["#ffffff", 0, 1]], "a": [2175, 3400, 49, 49]}, {"kind": "stamp1", "x": 221.5, "y": 426.5, "w": 37.0, "h": 37.0, "p": [["#ffffff", 0, 1]], "a": [2121, 3400, 52, 52]}, {"kind": "stamp2", "x": 524.5, "y": 18.5, "w": 29.0, "h": 29.0, "p": [["#ffffff", 0, 1]], "a": [0, 3676, 41, 41]}, {"kind": "stamp3", "x": 656.5, "y": 11.5, "w": 29.0, "h": 29.0, "p": [["#ff2e88", 0, 1]], "a": [43, 3676, 41, 41]}, {"kind": "stamp4", "x": 761.5, "y": 421.5, "w": 39.0, "h": 39.0, "p": [["#ffffff", 0, 1]], "a": [2064, 3400, 55, 55]}]}, {"atlas": "/_blob/54502c892e621c2ec6d136881b649318", "st": [{"kind": "wall-blobs", "x": 0.0, "y": 5.5, "w": 676.5, "h": 474.5, "p": [["#ff6a1a", 0, 1]], "a": [1056, 0, 947, 664]}, {"kind": "wall-blobs", "x": 536.5, "y": 163.0, "w": 283.5, "h": 317.0, "p": [["#22d3ee", 0, 1]], "a": [1721, 2594, 397, 444]}, {"kind": "char-base", "x": 62.0, "y": 84.5, "w": 300.0, "h": 300.5, "p": [["#1c1a22", 0, 1]], "a": [1131, 3054, 420, 421]}, {"kind": "char-base", "x": 98.0, "y": 182.0, "w": 220.0, "h": 84.0, "p": [["#ff2e88", 0, 1]], "a": [1357, 3488, 308, 118]}, {"kind": "char-base", "x": 152.5, "y": 214.5, "w": 158.5, "h": 169.5, "p": [["#ff6a1a", 0, 1]], "a": [1934, 3054, 222, 237]}, {"kind": "char-base", "x": 145.5, "y": 346.0, "w": 169.0, "h": 55.5, "p": [["#ffb020", 0, 1]], "a": [2152, 3488, 237, 78]}, {"kind": "char-shade", "x": 76.5, "y": 99.0, "w": 271.0, "h": 271.5, "p": [["#45414f", 0, 1]], "a": [1553, 3054, 379, 380]}, {"kind": "char-shade", "x": 101.5, "y": 209.5, "w": 218.0, "h": 57.5, "p": [["#7a3cff", 0, 1]], "a": [1845, 3488, 305, 80]}, {"kind": "char-line", "x": 58.0, "y": 80.5, "w": 308.0, "h": 308.5, "p": [["#111010", 0, 1]], "a": [0, 3054, 431, 432]}, {"kind": "cutback", "x": 309.5, "y": 51.5, "w": 510.5, "h": 321.0, "p": [["#fdf7ea", 0, 1]], "a": [1004, 2594, 715, 449]}, {"kind": "outline-3d", "x": 323.0, "y": 55.5, "w": 497.0, "h": 307.5, "p": [["#111010", 0, 1]], "a": [433, 3054, 696, 430]}, {"kind": "outline-3d", "x": 328.0, "y": 201.5, "w": 492.0, "h": 157.5, "p": [["#1e3a8a", 0, 1]], "a": [0, 3488, 689, 220]}, {"kind": "piece-fill", "x": 331.0, "y": 200.5, "w": 474.0, "h": 139.5, "p": [["#ffe14d", 0, 0.47], ["#ff2e88", 0.19, 0.81], ["#e11d48", 0.53, 1]], "a": [691, 3488, 664, 195]}, {"kind": "tag-fill", "x": 350.0, "y": 59.0, "w": 412.5, "h": 54.0, "p": [["#2563ff", 0, 1]], "a": [0, 3710, 578, 76]}, {"kind": "tag-fill", "x": 369.0, "y": 149.5, "w": 126.0, "h": 63.5, "p": [["#7a3cff", 0, 1]], "a": [1667, 3488, 176, 89]}, {"kind": "shine", "x": 69.5, "y": 70.0, "w": 715.5, "h": 327.0, "p": [["#ffffff", 0, 1]], "a": [0, 2594, 1002, 458]}, {"kind": "shine", "x": 62.0, "y": 62.5, "w": 325.0, "h": 350.0, "p": [["#111010", 0, 1]], "a": [1077, 1966, 455, 490]}, {"kind": "shine", "x": 68.5, "y": 69.5, "w": 312.5, "h": 347.5, "p": [["#1c1a22", 0, 1]], "a": [1534, 1966, 438, 486]}, {"kind": "touches", "x": 24.5, "y": 3.5, "w": 753.0, "h": 476.5, "p": [["#111010", 0, 1]], "a": [0, 0, 1054, 667]}, {"kind": "touches", "x": 8.0, "y": 5.5, "w": 691.0, "h": 471.0, "p": [["#7a3cff", 0, 1]], "a": [0, 669, 967, 659]}, {"kind": "touches", "x": 12.0, "y": 15.0, "w": 760.0, "h": 460.5, "p": [["#22d3ee", 0, 1]], "a": [969, 669, 1064, 645]}, {"kind": "touches", "x": 7.5, "y": 6.5, "w": 793.0, "h": 447.0, "p": [["#ff2e88", 0, 1]], "a": [1057, 1330, 1110, 626]}, {"kind": "touches", "x": 13.0, "y": 7.5, "w": 753.5, "h": 452.5, "p": [["#ffffff", 0, 1]], "a": [0, 1330, 1055, 634]}, {"kind": "touches", "x": 21.5, "y": 2.5, "w": 768.0, "h": 447.5, "p": [["#ff6a1a", 0, 1]], "a": [0, 1966, 1075, 626]}, {"kind": "stamp0", "x": 467.5, "y": 381.5, "w": 39.0, "h": 39.0, "p": [["#ff2e88", 0, 1]], "a": [580, 3710, 55, 55]}, {"kind": "stamp1", "x": 72.5, "y": 415.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [637, 3710, 43, 43]}, {"kind": "stamp2", "x": 624.5, "y": 428.5, "w": 29.0, "h": 29.0, "p": [["#ffffff", 0, 1]], "a": [772, 3710, 41, 41]}, {"kind": "stamp3", "x": 509.5, "y": 411.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [682, 3710, 43, 43]}, {"kind": "stamp4", "x": 451.5, "y": 4.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [727, 3710, 43, 43]}]}, {"atlas": "/_blob/41a1732687c1312a624f9553839ebef2", "st": [{"kind": "wall-blobs", "x": 332.5, "y": 44.0, "w": 487.5, "h": 419.0, "p": [["#22d3ee", 0, 1]], "a": [799, 1276, 682, 587]}, {"kind": "wall-blobs", "x": 0.0, "y": 28.5, "w": 274.0, "h": 327.5, "p": [["#ff6a1a", 0, 1]], "a": [1789, 1878, 384, 458]}, {"kind": "char-base", "x": 583.0, "y": 97.0, "w": 236.5, "h": 236.0, "p": [["#c9cbd6", 0, 1]], "a": [2025, 2444, 331, 330]}, {"kind": "char-base", "x": 612.5, "y": 113.0, "w": 207.5, "h": 207.5, "p": [["#22d3ee", 0, 1]], "a": [369, 2808, 290, 290]}, {"kind": "char-base", "x": 646.5, "y": 83.5, "w": 159.5, "h": 194.5, "p": [["#ffb020", 0, 1]], "a": [1361, 2808, 223, 272]}, {"kind": "char-base", "x": 668.0, "y": 153.5, "w": 128.0, "h": 153.0, "p": [["#ff2e88", 0, 1]], "a": [0, 3104, 179, 214]}, {"kind": "char-base", "x": 710.0, "y": 45.0, "w": 14.5, "h": 41.0, "p": [["#111010", 0, 1]], "a": [1058, 3104, 20, 57]}, {"kind": "char-shade", "x": 604.0, "y": 95.0, "w": 215.0, "h": 238.0, "p": [["#7e8296", 0, 1]], "a": [1722, 2444, 301, 333]}, {"kind": "char-line", "x": 579.0, "y": 80.5, "w": 241.0, "h": 256.5, "p": [["#111010", 0, 1]], "a": [1033, 2444, 337, 359]}, {"kind": "cutback", "x": 6.0, "y": 33.5, "w": 569.5, "h": 428.5, "p": [["#fdf7ea", 0, 1]], "a": [0, 1276, 797, 600]}, {"kind": "outline-3d", "x": 24.0, "y": 40.0, "w": 538.0, "h": 417.5, "p": [["#111010", 0, 1]], "a": [1483, 1276, 753, 584]}, {"kind": "outline-3d", "x": 59.0, "y": 173.5, "w": 498.5, "h": 207.5, "p": [["#4b1fb8", 0, 1]], "a": [661, 2808, 698, 290]}, {"kind": "piece-fill", "x": 34.5, "y": 175.5, "w": 498.0, "h": 180.5, "p": [["#22d3ee", 0, 0.47], ["#ff2e88", 0.19, 0.81], ["#ffb020", 0.53, 1]], "a": [1586, 2808, 697, 253]}, {"kind": "tag-fill", "x": 119.5, "y": 395.5, "w": 256.5, "h": 52.5, "p": [["#7a3cff", 0, 1]], "a": [506, 3104, 359, 74]}, {"kind": "tag-fill", "x": 50.0, "y": 45.5, "w": 200.0, "h": 68.0, "p": [["#ff2e88", 0, 1]], "a": [224, 3104, 280, 95]}, {"kind": "shine", "x": 50.5, "y": 100.0, "w": 736.5, "h": 258.5, "p": [["#ffffff", 0, 1]], "a": [0, 2444, 1031, 362]}, {"kind": "shine", "x": 532.0, "y": 113.0, "w": 262.0, "h": 210.0, "p": [["#111010", 0, 1]], "a": [0, 2808, 367, 294]}, {"kind": "shine", "x": 636.5, "y": 198.0, "w": 108.0, "h": 34.0, "p": [["#ff2e88", 0, 1]], "a": [1196, 3104, 151, 48]}, {"kind": "shine", "x": 790.5, "y": 200.0, "w": 29.5, "h": 106.5, "p": [["#22d3ee", 0, 1]], "a": [181, 3104, 41, 149]}, {"kind": "shine", "x": 539.0, "y": 120.0, "w": 248.5, "h": 255.0, "p": [["#7e8296", 0, 1]], "a": [1372, 2444, 348, 357]}, {"kind": "touches", "x": 236.5, "y": 26.5, "w": 566.0, "h": 442.5, "p": [["#111010", 0, 1]], "a": [0, 654, 792, 620]}, {"kind": "touches", "x": 13.5, "y": 0.0, "w": 780.0, "h": 466.0, "p": [["#22d3ee", 0, 1]], "a": [0, 0, 1092, 652]}, {"kind": "touches", "x": 54.0, "y": 21.0, "w": 753.5, "h": 435.0, "p": [["#7a3cff", 0, 1]], "a": [794, 654, 1055, 609]}, {"kind": "touches", "x": 237.5, "y": 65.5, "w": 562.5, "h": 403.0, "p": [["#ff2e88", 0, 1]], "a": [0, 1878, 788, 564]}, {"kind": "touches", "x": 24.0, "y": 21.5, "w": 789.0, "h": 452.0, "p": [["#ffffff", 0, 1]], "a": [1094, 0, 1105, 633]}, {"kind": "touches", "x": 91.0, "y": 72.5, "w": 712.0, "h": 403.0, "p": [["#ff6a1a", 0, 1]], "a": [790, 1878, 997, 564]}, {"kind": "stamp0", "x": 629.5, "y": 7.5, "w": 41.0, "h": 41.0, "p": [["#ffffff", 0, 1]], "a": [1080, 3104, 57, 57]}, {"kind": "stamp1", "x": 598.5, "y": 325.5, "w": 39.0, "h": 39.0, "p": [["#ff2e88", 0, 1]], "a": [1139, 3104, 55, 55]}, {"kind": "stamp2", "x": 445.5, "y": 26.5, "w": 29.0, "h": 29.0, "p": [["#22d3ee", 0, 1]], "a": [1442, 3104, 41, 41]}, {"kind": "stamp3", "x": 778.5, "y": 75.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [1397, 3104, 43, 43]}, {"kind": "stamp4", "x": 399.5, "y": 403.5, "w": 33.0, "h": 33.0, "p": [["#22d3ee", 0, 1]], "a": [1349, 3104, 46, 46]}, {"kind": "stamp5", "x": 34.5, "y": 125.5, "w": 135.0, "h": 49.0, "p": [["#111010", 0, 1]], "a": [867, 3104, 189, 69]}]}, {"atlas": "/_blob/88d24180378c4ba70d4f938c5d8a94c0", "st": [{"kind": "wall-blobs", "x": 0.0, "y": 0.0, "w": 573.0, "h": 480.0, "p": [["#a3e635", 0, 1]], "a": [0, 0, 802, 672]}, {"kind": "wall-blobs", "x": 551.5, "y": 4.5, "w": 268.5, "h": 306.5, "p": [["#7a3cff", 0, 1]], "a": [0, 2578, 376, 429]}, {"kind": "char-base", "x": 38.0, "y": 142.0, "w": 331.5, "h": 229.0, "p": [["#ff6a1a", 0, 1]], "a": [855, 2578, 464, 321]}, {"kind": "char-base", "x": 71.0, "y": 168.5, "w": 261.0, "h": 129.0, "p": [["#fdf7ea", 0, 1]], "a": [2033, 3009, 365, 181]}, {"kind": "char-base", "x": 110.0, "y": 207.0, "w": 193.0, "h": 157.5, "p": [["#7a3cff", 0, 1]], "a": [1119, 3009, 270, 220]}, {"kind": "char-base", "x": 110.0, "y": 207.5, "w": 184.0, "h": 71.0, "p": [["#1c1a22", 0, 1]], "a": [1708, 3273, 258, 99]}, {"kind": "char-base", "x": 69.0, "y": 173.0, "w": 254.5, "h": 191.5, "p": [["#ff2e88", 0, 1]], "a": [1871, 2578, 356, 268]}, {"kind": "char-base", "x": 118.5, "y": 210.5, "w": 167.0, "h": 65.0, "p": [["#ffffff", 0, 1]], "a": [442, 3452, 234, 91]}, {"kind": "char-shade", "x": 55.5, "y": 301.5, "w": 314.0, "h": 69.5, "p": [["#c2410c", 0, 1]], "a": [0, 3452, 440, 97]}, {"kind": "char-shade", "x": 135.0, "y": 298.0, "w": 155.0, "h": 40.0, "p": [["#4b1fb8", 0, 1]], "a": [1603, 3452, 217, 56]}, {"kind": "char-line", "x": 34.0, "y": 138.0, "w": 339.5, "h": 237.0, "p": [["#111010", 0, 1]], "a": [378, 2578, 475, 332]}, {"kind": "cutback", "x": 342.0, "y": 41.5, "w": 478.0, "h": 425.5, "p": [["#fdf7ea", 0, 1]], "a": [995, 1946, 669, 596]}, {"kind": "outline-3d", "x": 355.5, "y": 47.5, "w": 464.5, "h": 414.5, "p": [["#111010", 0, 1]], "a": [1666, 1946, 650, 580]}, {"kind": "outline-3d", "x": 363.0, "y": 206.0, "w": 457.0, "h": 147.5, "p": [["#1e3a8a", 0, 1]], "a": [1391, 3009, 640, 206]}, {"kind": "piece-fill", "x": 363.0, "y": 208.5, "w": 442.5, "h": 126.5, "p": [["#ffb020", 0, 0.47], ["#ff6a1a", 0.19, 0.81], ["#e11d48", 0.53, 1]], "a": [0, 3273, 620, 177]}, {"kind": "tag-fill", "x": 441.0, "y": 395.0, "w": 258.0, "h": 58.0, "p": [["#ff2e88", 0, 1]], "a": [1069, 3452, 361, 81]}, {"kind": "tag-fill", "x": 390.0, "y": 53.5, "w": 278.0, "h": 65.0, "p": [["#7a3cff", 0, 1]], "a": [678, 3452, 389, 91]}, {"kind": "shine", "x": 1.5, "y": 179.0, "w": 774.0, "h": 124.5, "p": [["#ffffff", 0, 1]], "a": [622, 3273, 1084, 174]}, {"kind": "shine", "x": 0.0, "y": 123.5, "w": 403.0, "h": 187.0, "p": [["#111010", 0, 1]], "a": [0, 3009, 564, 262]}, {"kind": "shine", "x": 5.0, "y": 178.5, "w": 391.5, "h": 222.5, "p": [["#ff6a1a", 0, 1]], "a": [1321, 2578, 548, 312]}, {"kind": "shine", "x": 2.5, "y": 179.5, "w": 393.5, "h": 161.5, "p": [["#ffb020", 0, 1]], "a": [566, 3009, 551, 226]}, {"kind": "touches", "x": 5.5, "y": 2.0, "w": 798.0, "h": 458.5, "p": [["#111010", 0, 1]], "a": [804, 0, 1117, 642]}, {"kind": "touches", "x": 11.5, "y": 3.5, "w": 780.0, "h": 451.0, "p": [["#ff2e88", 0, 1]], "a": [1108, 1312, 1092, 631]}, {"kind": "touches", "x": 17.0, "y": 10.5, "w": 790.0, "h": 451.5, "p": [["#7a3cff", 0, 1]], "a": [0, 1312, 1106, 632]}, {"kind": "touches", "x": 30.5, "y": 0.0, "w": 771.5, "h": 454.5, "p": [["#22d3ee", 0, 1]], "a": [0, 674, 1080, 636]}, {"kind": "touches", "x": 27.5, "y": 3.0, "w": 749.5, "h": 452.5, "p": [["#ffffff", 0, 1]], "a": [1082, 674, 1049, 634]}, {"kind": "touches", "x": 97.0, "y": 1.5, "w": 709.5, "h": 450.0, "p": [["#ff6a1a", 0, 1]], "a": [0, 1946, 993, 630]}, {"kind": "stamp0", "x": 193.5, "y": 417.5, "w": 39.0, "h": 39.0, "p": [["#ffffff", 0, 1]], "a": [1822, 3452, 55, 55]}, {"kind": "stamp1", "x": 271.5, "y": 444.5, "w": 37.0, "h": 35.5, "p": [["#22d3ee", 0, 1]], "a": [1879, 3452, 52, 50]}, {"kind": "stamp2", "x": 286.5, "y": 35.5, "w": 35.0, "h": 35.0, "p": [["#ff2e88", 0, 1]], "a": [1933, 3452, 49, 49]}, {"kind": "stamp3", "x": 714.5, "y": 387.5, "w": 31.0, "h": 31.0, "p": [["#22d3ee", 0, 1]], "a": [1984, 3452, 43, 43]}, {"kind": "stamp4", "x": 778.5, "y": 373.5, "w": 31.0, "h": 31.0, "p": [["#ffffff", 0, 1]], "a": [2029, 3452, 43, 43]}, {"kind": "stamp5", "x": 363.5, "y": 144.5, "w": 120.5, "h": 49.0, "p": [["#111010", 0, 1]], "a": [1432, 3452, 169, 69]}]}, {"atlas": "/_blob/91c812ee695ecafc65248ceeac915b58", "st": [{"kind": "wall-blobs", "x": 300.0, "y": 11.0, "w": 520.0, "h": 469.0, "p": [["#ff6a1a", 0, 1]], "a": [0, 0, 728, 657]}, {"kind": "wall-blobs", "x": 0.0, "y": 250.5, "w": 256.5, "h": 229.5, "p": [["#22d3ee", 0, 1]], "a": [386, 3564, 359, 321]}, {"kind": "char-base", "x": 598.5, "y": 66.0, "w": 184.5, "h": 203.5, "p": [["#c9cbd6", 0, 1]], "a": [1480, 3564, 258, 285]}, {"kind": "char-base", "x": 622.0, "y": 256.0, "w": 96.0, "h": 177.0, "p": [["#7a3cff", 0, 1]], "a": [1839, 3564, 134, 248]}, {"kind": "char-base", "x": 618.5, "y": 225.5, "w": 116.5, "h": 45.0, "p": [["#ffb020", 0, 1]], "a": [1098, 3891, 163, 63]}, {"kind": "char-base", "x": 633.0, "y": 182.0, "w": 90.5, "h": 87.0, "p": [["#e11d48", 0, 1]], "a": [2231, 3564, 127, 122]}, {"kind": "char-shade", "x": 601.5, "y": 105.0, "w": 181.5, "h": 165.0, "p": [["#8a8fa3", 0, 1]], "a": [1975, 3564, 254, 231]}, {"kind": "char-shade", "x": 653.5, "y": 248.0, "w": 69.5, "h": 185.0, "p": [["#4b1fb8", 0, 1]], "a": [1740, 3564, 97, 259]}, {"kind": "char-shade", "x": 617.0, "y": 241.5, "w": 116.5, "h": 30.5, "p": [["#e08a00", 0, 1]], "a": [1541, 3891, 163, 43]}, {"kind": "char-line", "x": 594.5, "y": 62.0, "w": 192.5, "h": 375.0, "p": [["#111010", 0, 1]], "a": [1093, 2551, 270, 525]}, {"kind": "cutback", "x": 0.0, "y": 28.5, "w": 583.0, "h": 437.0, "p": [["#fdf7ea", 0, 1]], "a": [0, 1937, 816, 612]}, {"kind": "outline-3d", "x": 7.5, "y": 35.0, "w": 562.0, "h": 426.0, "p": [["#111010", 0, 1]], "a": [818, 1937, 787, 596]}, {"kind": "outline-3d", "x": 21.5, "y": 143.5, "w": 543.5, "h": 238.5, "p": [["#9f1239", 0, 1]], "a": [1389, 3123, 761, 334]}, {"kind": "piece-fill", "x": 18.0, "y": 141.0, "w": 522.0, "h": 215.5, "p": [["#a3e635", 0, 0.47], ["#22d3ee", 0.19, 0.81], ["#7a3cff", 0.53, 1]], "a": [747, 3564, 731, 302]}, {"kind": "tag-fill", "x": 50.5, "y": 40.5, "w": 264.5, "h": 79.5, "p": [["#ff6a1a", 0, 1]], "a": [0, 3891, 370, 111]}, {"kind": "tag-fill", "x": 49.5, "y": 397.5, "w": 403.0, "h": 55.5, "p": [["#ff2e88", 0, 1]], "a": [372, 3891, 564, 78]}, {"kind": "shine", "x": 36.0, "y": 71.0, "w": 753.5, "h": 313.5, "p": [["#ffffff", 0, 1]], "a": [0, 3123, 1055, 439]}, {"kind": "shine", "x": 546.0, "y": 52.0, "w": 274.0, "h": 232.0, "p": [["#111010", 0, 1]], "a": [0, 3564, 384, 325]}, {"kind": "shine", "x": 554.0, "y": 201.5, "w": 236.0, "h": 264.0, "p": [["#ff2e88", 0, 1]], "a": [1057, 3123, 330, 370]}, {"kind": "touches", "x": 2.0, "y": 9.5, "w": 818.0, "h": 466.0, "p": [["#111010", 0, 1]], "a": [0, 659, 1145, 652]}, {"kind": "touches", "x": 7.0, "y": 19.5, "w": 800.0, "h": 449.5, "p": [["#ff2e88", 0, 1]], "a": [1147, 659, 1120, 629]}, {"kind": "touches", "x": 10.5, "y": 8.5, "w": 779.0, "h": 469.0, "p": [["#ffffff", 0, 1]], "a": [730, 0, 1091, 657]}, {"kind": "touches", "x": 14.5, "y": 14.5, "w": 779.0, "h": 407.0, "p": [["#22d3ee", 0, 1]], "a": [0, 2551, 1091, 570]}, {"kind": "touches", "x": 4.5, "y": 3.0, "w": 797.0, "h": 444.5, "p": [["#7a3cff", 0, 1]], "a": [0, 1313, 1116, 622]}, {"kind": "touches", "x": 31.5, "y": 25.0, "w": 733.0, "h": 442.5, "p": [["#ff6a1a", 0, 1]], "a": [1118, 1313, 1026, 620]}, {"kind": "stamp0", "x": 582.5, "y": 252.5, "w": 37.0, "h": 37.0, "p": [["#ff2e88", 0, 1]], "a": [1379, 3891, 52, 52]}, {"kind": "stamp1", "x": 500.5, "y": 48.5, "w": 41.0, "h": 41.0, "p": [["#ffffff", 0, 1]], "a": [1263, 3891, 57, 57]}, {"kind": "stamp2", "x": 755.5, "y": 337.5, "w": 37.0, "h": 37.0, "p": [["#ffffff", 0, 1]], "a": [1433, 3891, 52, 52]}, {"kind": "stamp3", "x": 514.5, "y": 26.5, "w": 37.0, "h": 37.0, "p": [["#ffffff", 0, 1]], "a": [1487, 3891, 52, 52]}, {"kind": "stamp4", "x": 357.5, "y": 49.5, "w": 39.0, "h": 39.0, "p": [["#ffffff", 0, 1]], "a": [1322, 3891, 55, 55]}, {"kind": "stamp5", "x": 37.5, "y": 132.0, "w": 112.5, "h": 48.5, "p": [["#111010", 0, 1]], "a": [938, 3891, 158, 68]}]}];
+    var T_HOLD = 10, T_BUFF = 1.2, T_GAP = 0.3;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr;
+    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    function mk() { var c = document.createElement('canvas'); c.width = W * dpr; c.height = H * dpr; var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return x; }
+    var stage = mk(), cov = mk(), mask = mk(), lp = mk(), tmp = mk(), wall = mk(), drip = mk(), card = mk(), cardP = mk(), cardTex = mk(), grain = mk();
+    var probe = document.createElement('canvas'); probe.width = W; probe.height = H; var pctx = probe.getContext('2d', { willReadFrequently: true });
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function gauss() { var u = 1 - Math.random(), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2832 * v); }
+    function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+    function ease(t) { t = clamp(t, 0, 1); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+    function easeOut(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+    function easeIn(t) { t = clamp(t, 0, 1); return t * t * t; }
+    function clear(c) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.restore(); }
+    function rgb(hex) { var n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255); }
+
+    (function () {
+      var c = cardTex; c.fillStyle = '#C9B48C'; c.fillRect(0, 0, W, H);
+      for (var i = 0; i < 3000; i++) { c.fillStyle = (Math.random() < 0.5 ? 'rgba(90,70,40,' : 'rgba(255,245,220,') + (Math.random() * 0.12).toFixed(3) + ')'; c.fillRect(Math.random() * W, Math.random() * H, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+      for (var y = 0; y < H; y += 9) { c.fillStyle = 'rgba(80,60,30,0.05)'; c.fillRect(0, y, W, 2); }
+      for (var j = 0; j < 26000; j++) { grain.fillStyle = 'rgba(0,0,0,' + (0.25 + Math.random() * 0.6).toFixed(2) + ')'; var r = Math.random() * 1.1 + 0.3; grain.fillRect(Math.random() * W, Math.random() * H, r, r); }
+    })();
+
+    var patch = new Image(); patch.src = '__PATCH__';
+    // one sprite sheet of stencils per scene; load the current and the next one only
+    var sheets = [];
+    function load(n) { if (!sheets[n]) { var im = new Image(); im.decoding = 'async'; im.src = SCENES[n].atlas; sheets[n] = im; } return sheets[n]; }
+    function ready(n) { var im = load(n); return im.complete && im.naturalWidth > 0; }
+    function put(c, n, s, dx, dy) { var a = s.a; c.drawImage(sheets[n], a[0], a[1], a[2], a[3], s.x + (dx || 0), s.y + (dy || 0), s.w, s.h); }
+
+    // ---- timeline: each stencil = card down, then one can per colour (shaken first), then card up
+    var scene = -1, plan = [], holdAt = 0, sceneLen = 0, sceneStart = 0;
+    function newScene(n) {
+      scene = n; clear(wall); clear(drip); drips = [];
+      var t = 0, canCol = null;
+      load((n + 1) % SCENES.length); for (var k = 0; k < sheets.length; k++) if (sheets[k] && k !== n && k !== (n + 1) % SCENES.length) { sheets[k].src = ''; sheets[k] = null; }
+      plan = SCENES[n].st.map(function (s, i) {
+        var small = s.w * s.h < 9000, flick = s.kind === 'touches';
+        var sig = small ? clamp(Math.max(s.w, s.h) * 0.3, 8, 18) : clamp(Math.min(s.w, s.h) * 0.16, 14, 30);
+        var p = { s: s, i: i, small: small, sig: sig, start: t };
+        t += small ? 0.1 : 0.18; p.place = t;
+        p.passes = s.p.map(function (ps) {
+          var q = { c: ps[0], b0: ps[1], b1: ps[2] };
+          var regionH = s.h * (q.b1 - q.b0);
+          q.rows = small ? 1 : Math.max(1, Math.ceil((regionH + sig) / (sig * 1.55)));
+          var path = q.rows * (s.w + 2 * sig);
+          var dur = small ? 0.16 : flick ? 0.35 : clamp(path / 3200, 0.3, 0.85);
+          q.shake = t; t += (q.c === canCol) ? 0.04 : (small ? 0.16 : 0.26); canCol = q.c;
+          q.move = t; t += small ? 0.05 : 0.08;
+          q.a = t; t += dur; q.b = t;
+          return q;
+        });
+        t += 0.04; p.out = t; t += small ? 0.1 : 0.2; p.end = t; t += 0.02;
+        return p;
+      });
+      holdAt = t + 0.4; sceneLen = holdAt + T_HOLD + T_BUFF + T_GAP;
+    }
+
+    var li = -1, qi = -1;
+    function prep(p) {
+      var s = p.s;
+      clear(cov); clear(mask); clear(lp); clear(card); clear(cardP);
+      mask.save(); mask.globalAlpha = 0.45; mask.filter = 'blur(1.3px)'; put(mask, scene, s); mask.restore();
+      put(mask, scene, s);
+      var m = p.small ? 9 : 22, x0 = s.x - m, y0 = s.y - m, w = s.w + 2 * m, h = s.h + 2 * m;
+      card.save(); card.beginPath(); card.moveTo(x0, y0 + 3); card.lineTo(x0 + w * 0.45, y0); card.lineTo(x0 + w, y0 + 2); card.lineTo(x0 + w - 2, y0 + h * 0.55); card.lineTo(x0 + w + 1, y0 + h); card.lineTo(x0 + w * 0.5, y0 + h - 2); card.lineTo(x0 + 1, y0 + h); card.closePath();
+      card.save(); card.clip(); card.drawImage(cardTex.canvas, 0, 0, W, H); card.restore();
+      card.strokeStyle = 'rgba(70,50,25,0.45)'; card.lineWidth = 3; card.stroke(); card.restore();
+      (p.small ? [[x0 + 4, y0 + 3, -0.5]] : [[x0 + 8, y0 + 5, -0.5], [x0 + w - 8, y0 + 5, 0.5], [x0 + 8, y0 + h - 5, 0.5], [x0 + w - 8, y0 + h - 5, -0.5]]).forEach(function (tp) {
+        card.save(); card.translate(tp[0], tp[1]); card.rotate(tp[2]); card.fillStyle = 'rgba(236,228,204,0.93)'; card.fillRect(-24, -8, 48, 16); card.restore();
+      });
+      if (!p.small) { card.save(); card.font = '14px "Permanent Marker", cursive'; card.fillStyle = 'rgba(60,45,25,0.7)'; card.textAlign = 'right'; card.fillText('JB-' + (scene + 1) + '.' + (p.i + 1), x0 + w - 12, y0 + h - 8); card.restore(); }
+      card.globalCompositeOperation = 'destination-out'; put(card, scene, s); card.globalCompositeOperation = 'source-over';
+      clear(tmp); put(tmp, scene, s, -2, -2); tmp.globalCompositeOperation = 'destination-out'; put(tmp, scene, s);
+      tmp.globalCompositeOperation = 'source-in'; tmp.fillStyle = 'rgba(70,48,20,0.55)'; tmp.fillRect(0, 0, W, H); tmp.globalCompositeOperation = 'destination-in'; tmp.drawImage(card.canvas, 0, 0, W, H); tmp.globalCompositeOperation = 'source-over';
+      card.drawImage(tmp.canvas, 0, 0, W, H);
+      cardP.drawImage(card.canvas, 0, 0, W, H);
+    }
+
+    function sprayPos(p, q, u) {
+      var s = p.s, n = q.rows, k = Math.min(n - 1, Math.floor(u * n)), f = u * n - k, m = p.sig;
+      var a = s.x - m, c = s.x + s.w + m, top = s.y + s.h * q.b0, hh = s.h * (q.b1 - q.b0);
+      var x = k % 2 === 0 ? a + (c - a) * ease(f) : c - (c - a) * ease(f);
+      if (p.small) x = s.x + s.w / 2 + Math.sin(u * 12) * s.w * 0.25;
+      var rowY = function (kk) { return top + hh * (kk + 0.5) / n; };
+      var y = rowY(k);
+      if (k > 0 && f < 0.15) y = rowY(k - 1) + (y - rowY(k - 1)) * ease(f / 0.15);
+      return { x: x, y: y + Math.sin(u * 37) * 2.5 };
+    }
+
+    function emit(px, py, stepLen, dt, sig) {
+      var a = Math.min(0.55, 0.22 * clamp(stepLen / 6, 0.25, 1) + dt * 5);
+      var g = cov.createRadialGradient(px, py, 0, px, py, sig * 1.8);
+      g.addColorStop(0, 'rgba(255,255,255,' + a.toFixed(3) + ')'); g.addColorStop(0.55, 'rgba(255,255,255,' + (a * 0.45).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      cov.fillStyle = g; cov.fillRect(px - sig * 2, py - sig * 2, sig * 4, sig * 4);
+      for (var b = 0; b < 3; b++) {
+        cov.beginPath(); cov.fillStyle = 'rgba(255,255,255,' + [0.3, 0.6, 0.9][b] + ')';
+        for (var i = 0; i < 16; i++) { var dx = gauss() * sig * 1.15, dy = gauss() * sig * 1.15, rr = 0.35 + Math.random() * Math.random() * 1.5; cov.moveTo(px + dx + rr, py + dy); cov.arc(px + dx, py + dy, rr, 0, 6.2832); }
+        cov.fill();
+      }
+    }
+    // this can's paint so far: its colour, only through the holes
+    function canPaint(c) {
+      clear(tmp); tmp.drawImage(cov.canvas, 0, 0, W, H);
+      tmp.globalCompositeOperation = 'source-in'; tmp.fillStyle = c; tmp.fillRect(0, 0, W, H);
+      tmp.globalCompositeOperation = 'destination-in'; tmp.drawImage(mask.canvas, 0, 0, W, H); tmp.globalCompositeOperation = 'source-over';
+      return tmp.canvas;
+    }
+    function cardSpray(c) {
+      clear(probeC); probeC.drawImage(cov.canvas, 0, 0, W, H);
+      probeC.globalCompositeOperation = 'source-in'; probeC.fillStyle = c; probeC.fillRect(0, 0, W, H);
+      probeC.globalCompositeOperation = 'destination-in'; probeC.drawImage(card.canvas, 0, 0, W, H); probeC.globalCompositeOperation = 'source-over';
+      return probeC.canvas;
+    }
+    var probeC = mk();
+
+    // ---- drips: heavy paint creeps down slowly from the bottoms of big shapes
+    var drips = [];
+    function addDrips(p, t) {
+      var s = p.s;
+      if (p.small || s.kind === 'touches' || s.kind === 'shine' || s.kind === 'outline-3d' || s.w * s.h < 12000) return;
+      if (drips.length > 12 || Math.random() < 0.15) return;
+      pctx.clearRect(0, 0, W, H); put(pctx, scene, s);
+      var data; try { data = pctx.getImageData(0, 0, W, H).data; } catch (err) { return; }
+      var n = 1 + (Math.random() < 0.5 ? 1 : 0), tries = 0;
+      while (n > 0 && tries < 80) {
+        tries++;
+        var x = Math.round(s.x + 6 + Math.random() * (s.w - 12));
+        for (var y = Math.min(H - 2, Math.round(s.y + s.h)); y > s.y; y--) {
+          if (data[(y * W + x) * 4 + 3] > 200) {
+            drips.push({ x: x, y: y - 1, len: 22 + Math.random() * 46, w: 2.6 + Math.random() * 3, c: p.passes[p.passes.length - 1].c, li: p.i, born: t, dur: 3.5 + Math.random() * 3 });
+            n--; break;
+          }
+        }
+      }
+    }
+    // drips sit in paint order: a later stencil sprayed over a drip hides it, as on a real wall
+    function oneDrip(d, t) {
+      var k = easeOut((t - d.born) / d.dur); if (k <= 0) return;
+      var L = d.len * k, w = d.w;
+      drip.fillStyle = d.c;
+      drip.beginPath();
+      drip.moveTo(d.x - w / 2, d.y); drip.bezierCurveTo(d.x - w / 2, d.y + L * 0.6, d.x - w * 0.3, d.y + L * 0.8, d.x - w * 0.3, d.y + L);
+      drip.lineTo(d.x + w * 0.3, d.y + L); drip.bezierCurveTo(d.x + w * 0.3, d.y + L * 0.8, d.x + w / 2, d.y + L * 0.6, d.x + w / 2, d.y); drip.closePath(); drip.fill();
+      drip.beginPath(); drip.arc(d.x, d.y + L, w * 0.55, 0, 6.2832); drip.fill();
+      drip.fillStyle = 'rgba(255,255,255,0.35)'; drip.fillRect(d.x - w * 0.15, d.y + L * 0.2, w * 0.18, L * 0.6);
+    }
+    function drawDrips(t, cutX, active) {
+      clear(drip);
+      if (!drips.length) return;
+      var first = drips.reduce(function (m, d) { return Math.min(m, d.li); }, 1e9), any = false;
+      for (var j = first; j <= lifted && j < plan.length; j++) {
+        if (any) { drip.globalCompositeOperation = 'destination-out'; put(drip, scene, plan[j].s); drip.globalCompositeOperation = 'source-over'; }
+        drips.forEach(function (d) { if (d.li === j) { oneDrip(d, t); any = true; } });
+      }
+      if (any && active) {
+        drip.globalCompositeOperation = 'destination-out';
+        drip.drawImage(lp.canvas, 0, 0, W, H); if (active.q) drip.drawImage(tmp.canvas, 0, 0, W, H);
+        drip.globalCompositeOperation = 'source-over';
+      }
+      if (cutX != null) drip.clearRect(-10, -10, cutX + 10, H + 20);
+    }
+
+    function drawCan(x, y, spraying, t, hex, sig) {
+      var COL = rgb(hex), lum = parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16), body = lum < 120 ? '60,60,66' : COL;
+      var nx = x + 46, ny = y - 70;
+      if (spraying) {
+        for (var i = 0; i < 40; i++) { var f = Math.random(), sp = 4 + f * sig; ctx.fillStyle = 'rgba(' + COL + ',' + (0.2 + 0.4 * f).toFixed(2) + ')'; ctx.fillRect(nx + (x - nx) * f + gauss() * sp * 0.5, ny + (y - ny) * f + gauss() * sp * 0.5, 1.6, 1.6); }
+        var mg = ctx.createRadialGradient(x, y, 0, x, y, sig * 2); mg.addColorStop(0, 'rgba(' + COL + ',0.22)'); mg.addColorStop(1, 'rgba(' + COL + ',0)');
+        ctx.fillStyle = mg; ctx.fillRect(x - sig * 2, y - sig * 2, sig * 4, sig * 4);
+      }
+      ctx.save(); ctx.translate(nx, ny); ctx.rotate(-0.55 + Math.sin(t * 9) * 0.02);
+      ctx.save(); ctx.translate(14, 18); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.filter = 'blur(6px)'; ctx.fillRect(-4, 14, 60, 170); ctx.restore();
+      ctx.strokeStyle = '#111010'; ctx.lineWidth = 2;
+      // cap tinted with the paint colour, like a real can
+      ctx.fillStyle = '#111010'; ctx.fillRect(-7, -2, 9, 7);
+      ctx.fillStyle = 'rgb(' + COL + ')'; ctx.beginPath(); ctx.moveTo(2, 10); ctx.lineTo(4, -6); ctx.lineTo(26, -6); ctx.lineTo(28, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      var sg = ctx.createLinearGradient(-10, 0, 40, 0); sg.addColorStop(0, '#6b6b70'); sg.addColorStop(0.35, '#f4f4f6'); sg.addColorStop(1, '#55555a');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(-10, 32); ctx.quadraticCurveTo(-8, 10, 15, 10); ctx.quadraticCurveTo(38, 10, 40, 32); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgb(' + body + ')'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-12, 30, 54, 150, 6); else ctx.rect(-12, 30, 54, 150); ctx.fill();
+      var shd = ctx.createLinearGradient(-12, 0, 42, 0);
+      shd.addColorStop(0, 'rgba(0,0,0,0.45)'); shd.addColorStop(0.3, 'rgba(255,255,255,0)'); shd.addColorStop(0.4, 'rgba(255,255,255,0.55)'); shd.addColorStop(0.5, 'rgba(255,255,255,0)'); shd.addColorStop(1, 'rgba(0,0,0,0.5)');
+      ctx.fillStyle = shd; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FDF9F5'; ctx.fillRect(-12, 78, 54, 46); ctx.strokeRect(-12, 78, 54, 46);
+      ctx.fillStyle = 'rgb(' + COL + ')'; ctx.fillRect(-12, 112, 54, 12);
+      ctx.fillStyle = '#111010'; ctx.font = '22px "Bowlby One", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('JB', 15, 106);
+      ctx.fillStyle = '#4a4a50'; ctx.fillRect(-12, 172, 54, 8);
+      ctx.restore();
+    }
+    function drawShake(x, y, t, hex, amt) {
+      // rattling the can before it sprays
+      var ox = Math.sin(t * 62) * 9 * amt, oy = Math.cos(t * 31) * 14 * amt;
+      drawCan(x + ox, y + oy, false, t * 6, hex, 18);
+      ctx.save(); ctx.strokeStyle = 'rgba(17,16,16,0.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      [[0, -1], [1, -0.4], [-1, -0.4]].forEach(function (d, i) { var r = 118 + ((t * 8 + i) % 1) * 10; ctx.beginPath(); ctx.moveTo(x + 60 + d[0] * r * 0.25, y - 160 + d[1] * 20 - i * 4); ctx.lineTo(x + 60 + d[0] * (r * 0.25 + 10), y - 168 + d[1] * 20 - i * 4); ctx.stroke(); });
+      ctx.restore();
+    }
+
+    function drawCard(c, s, k, lift) {
+      var cx = s.x + s.w / 2, cy = s.y + s.h / 2, e = Math.min(1, k * 3), fly = s.w * s.h < 9000 ? 160 : 560;
+      ctx.save();
+      ctx.translate(cx + k * 140 * fly / 560, cy - k * fly); ctx.rotate(k * (lift ? -0.25 : 0.18)); ctx.scale(1 + k * 0.05, 1 + k * 0.05); ctx.translate(-cx, -cy);
+      ctx.shadowColor = 'rgba(0,0,0,' + (0.25 + e * 0.25).toFixed(2) + ')';
+      ctx.shadowBlur = (4 + e * 26) * dpr; ctx.shadowOffsetX = (3 + e * 14) * dpr; ctx.shadowOffsetY = (4 + e * 22) * dpr;
+      ctx.drawImage(c.canvas, 0, 0, W, H); ctx.restore();
+    }
+
+    // ---- remember progress so a refresh carries on instead of starting over
+    var SAVEKEY = 'jukebob-graffiti-v1', lastSave = -1;
+    function readSave() { try { var v = JSON.parse(localStorage.getItem(SAVEKEY) || 'null'); return v && v.scene >= 0 && v.scene < SCENES.length && v.t >= 0 ? v : null; } catch (err) { return null; } }
+    function writeSave(sc, t) { try { localStorage.setItem(SAVEKEY, JSON.stringify({ scene: sc, t: Math.round(t * 100) / 100 })); } catch (err) {} }
+    function bakeInstant(p) {
+      prep(p);
+      p.passes.forEach(function (q) {
+        if (p.passes.length === 1) { clear(cov); cov.fillStyle = '#fff'; cov.fillRect(0, 0, W, H); }
+        else {
+          clear(cov);
+          var pp = sprayPos(p, q, 0);
+          for (var u = 0; u <= 1.0001; u += 1 / (q.rows * 60)) { var sp = sprayPos(p, q, u); emit(sp.x, sp.y, Math.hypot(sp.x - pp.x, sp.y - pp.y), 0.004, p.sig); pp = sp; }
+        }
+        lp.drawImage(canPaint(q.c), 0, 0, W, H);
+      });
+      lp.globalCompositeOperation = 'destination-out'; lp.globalAlpha = 0.35; lp.drawImage(grain.canvas, 0, 0, W, H); lp.globalAlpha = 1; lp.globalCompositeOperation = 'source-over';
+      wall.drawImage(lp.canvas, 0, 0, W, H); clear(cov); clear(lp);
+    }
+    // repaint what was already finished; return where to pick up
+    function resumeAt(t) {
+      if (!(t > 0)) return 0;
+      if (t >= holdAt) { plan.forEach(bakeInstant); return t; }
+      for (var i = 0; i < plan.length; i++) {
+        if (t < plan[i].end) { for (var j = 0; j < i; j++) bakeInstant(plan[j]); return plan[i].start; }
+      }
+      return 0;
+    }
+
+    var start = 0, clock = 0, canPos = { x: W + 120, y: -80 }, lastT = null, fresh = -1, freshAt = 0, lifted = -1;
+    function frame(now) {
+      if (self._dead) return;
+      clock = (now - start) / 1000;
+      if (scene < 0) {
+        var sv = readSave(), sn = sv ? sv.scene : 0;
+        if (!ready(sn)) { self._raf = requestAnimationFrame(frame); return; }
+        newScene(sn); sceneStart = clock - resumeAt(sv ? sv.t : 0); li = -1; qi = -1; lifted = -1; fresh = -1;
+      }
+      var t = clock - sceneStart;
+      if (t > sceneLen) {
+        var nx = (scene + 1) % SCENES.length;
+        if (!ready(nx)) { self._raf = requestAnimationFrame(frame); return; }
+        newScene(nx); sceneStart = clock; t = 0; li = -1; qi = -1; lifted = -1; fresh = -1;
+      }
+      if (clock - lastSave > 0.5) { lastSave = clock; writeSave(scene, t); }
+      var cur = -1;
+      for (var i = 0; i < plan.length; i++) if (t >= plan[i].start && t < plan[i].end + 0.02) { cur = i; break; }
+      if (cur !== li && cur >= 0) { li = cur; qi = -1; prep(plan[li]); }
+      var p = plan[li];
+
+      // which can is up?
+      var q = null, qn = -1;
+      if (p && t < holdAt) for (var j = p.passes.length - 1; j >= 0; j--) if (t >= p.passes[j].shake) { q = p.passes[j]; qn = j; break; }
+      if (qn !== qi) {
+        // the previous can's paint is done: keep it in the layer and on the card
+        if (qi >= 0 && p) { lp.drawImage(canPaint(p.passes[qi].c), 0, 0, W, H); cardP.globalAlpha = 0.55; cardP.drawImage(cardSpray(p.passes[qi].c), 0, 0, W, H); cardP.globalAlpha = 1; clear(cov); }
+        qi = qn;
+      }
+
+      clear(ctx); clear(stage);
+      var b0 = holdAt + T_HOLD, rx = null;
+      if (t > b0) { rx = -60 + (W + 160) * ease((t - b0) / T_BUFF); wall.clearRect(-10, -10, rx + 10, H + 20); }
+      stage.drawImage(wall.canvas, 0, 0, W, H);
+      if (p && t < holdAt) {
+        if (t < p.out) { stage.drawImage(lp.canvas, 0, 0, W, H); if (q) stage.drawImage(canPaint(q.c), 0, 0, W, H); }
+        else if (lifted !== li) {
+          if (q) { lp.drawImage(canPaint(q.c), 0, 0, W, H); cardP.globalAlpha = 0.55; cardP.drawImage(cardSpray(q.c), 0, 0, W, H); cardP.globalAlpha = 1; clear(cov); qi = -2; }
+          lp.globalCompositeOperation = 'destination-out'; lp.globalAlpha = 0.35; lp.drawImage(grain.canvas, 0, 0, W, H); lp.globalAlpha = 1; lp.globalCompositeOperation = 'source-over';
+          wall.drawImage(lp.canvas, 0, 0, W, H); stage.drawImage(lp.canvas, 0, 0, W, H);
+          lifted = li; fresh = li; freshAt = t; addDrips(p, t);
+        }
+      }
+      drawDrips(t, rx, (p && t < holdAt && t < p.out && lifted !== li) ? { q: q } : null);
+      stage.drawImage(drip.canvas, 0, 0, W, H);
+      if (fresh >= 0 && fresh === li && t - freshAt < 0.9 && t < holdAt) { stage.save(); stage.globalCompositeOperation = 'screen'; stage.globalAlpha = 0.3 * (1 - (t - freshAt) / 0.9); stage.drawImage(lp.canvas, 0, 0, W, H); stage.restore(); }
+      if (patch.complete && patch.naturalWidth) { stage.globalCompositeOperation = 'destination-in'; stage.drawImage(patch, 0, 0, W, H); stage.globalCompositeOperation = 'source-over'; }
+      ctx.drawImage(stage.canvas, 0, 0, W, H);
+
+      if (p && t < holdAt) {
+        var s = p.s;
+        // the stencil card
+        if (t < p.place) drawCard(card, s, 1 - easeOut((t - p.start) / (p.place - p.start)), false);
+        else if (t < p.out) {
+          drawCard(cardP, s, 0, false);
+          if (q) { ctx.globalAlpha = 0.55; ctx.drawImage(cardSpray(q.c), 0, 0, W, H); ctx.globalAlpha = 1; }
+        } else if (t < p.end) drawCard(cardP, s, easeIn((t - p.out) / (p.end - p.out)), true);
+        // the can: shake, move in, spray
+        if (q && t < p.out) {
+          var s0 = sprayPos(p, q, 0), hx = s0.x + 30, hy = s0.y - 40;
+          if (t < q.move) { canPos = { x: hx, y: hy }; drawShake(hx, hy, clock, q.c, q.move - q.shake > 0.1 ? 1 : 0.2); lastT = null; }
+          else if (t < q.a) { var e = easeOut((t - q.move) / (q.a - q.move)); canPos = { x: hx + (s0.x - hx) * e, y: hy + (s0.y - hy) * e }; drawCan(canPos.x, canPos.y, false, clock, q.c, p.sig); lastT = null; }
+          else if (t < q.b) {
+            var target = sprayPos(p, q, (t - q.a) / (q.b - q.a));
+            var dt = lastT == null ? 1 / 60 : Math.min(0.05, clock - lastT), dist = Math.hypot(target.x - canPos.x, target.y - canPos.y), steps = Math.max(1, Math.ceil(dist / 6));
+            for (var k2 = 1; k2 <= steps; k2++) emit(canPos.x + (target.x - canPos.x) * k2 / steps, canPos.y + (target.y - canPos.y) * k2 / steps, dist / steps, dt / steps, p.sig);
+            lastT = clock; canPos = target; drawCan(target.x, target.y, true, clock, q.c, p.sig);
+          } else { drawCan(canPos.x + (t - q.b) * 300, canPos.y - (t - q.b) * 300, false, clock, q.c, p.sig); lastT = null; }
+        }
+      }
+      if (t > b0 && t < b0 + T_BUFF + 0.1) {
+        var rx2 = -60 + (W + 160) * ease((t - b0) / T_BUFF);
+        var wg = ctx.createLinearGradient(rx2 - 140, 0, rx2, 0); wg.addColorStop(0, 'rgba(255,240,160,0)'); wg.addColorStop(1, 'rgba(255,240,160,0.45)');
+        ctx.fillStyle = wg; ctx.fillRect(rx2 - 140, 0, 140, H);
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 14 * dpr; ctx.shadowOffsetX = 8 * dpr;
+        var rg = ctx.createLinearGradient(rx2 - 18, 0, rx2 + 18, 0); rg.addColorStop(0, '#d9b532'); rg.addColorStop(0.5, '#ffe680'); rg.addColorStop(1, '#b8961f');
+        ctx.fillStyle = rg; ctx.fillRect(rx2 - 18, 24, 36, H - 48); ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#555'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(rx2, 20); ctx.lineTo(rx2, 8); ctx.lineTo(rx2 + 60, 8); ctx.lineTo(rx2 + 60, H / 2); ctx.stroke();
+        ctx.fillStyle = '#111010'; ctx.fillRect(rx2 + 52, H / 2, 16, 150); ctx.restore();
+      }
+      self._raf = requestAnimationFrame(frame);
+    }
+
+    function still() {
+      var draw = function () {
+        if (!ready(0)) return setTimeout(draw, 120);
+        clear(stage);
+        SCENES[0].st.forEach(function (s) {
+          clear(tmp); put(tmp, 0, s); tmp.globalCompositeOperation = 'source-in'; tmp.fillStyle = s.p[0][0]; tmp.fillRect(0, 0, W, H); tmp.globalCompositeOperation = 'source-over';
+          stage.drawImage(tmp.canvas, 0, 0, W, H);
+        });
+        if (patch.complete && patch.naturalWidth) { stage.globalCompositeOperation = 'destination-in'; stage.drawImage(patch, 0, 0, W, H); stage.globalCompositeOperation = 'source-over'; }
+        clear(ctx); ctx.drawImage(stage.canvas, 0, 0, W, H);
+      };
+      draw();
+    }
+    self._frame = frame; self._setStart = function (v) { start = v; }; self._info = function () { return { scene: scene, len: sceneLen, hold: holdAt }; };
+    var go = function () { if (self._dead) return; if (reduce) still(); else self._raf = requestAnimationFrame(function (n) { start = n; frame(n); }); };
+    if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('14px "Permanent Marker"'), document.fonts.load('22px "Bowlby One"')]).then(go, go); else go();
+  }
+
+  renderVals() {
+    return { pop: this.props.pop ?? '#FF2E88', setCanvas: this.setCanvas };
+  }
+}
+</script>
+</body>
+</html>

@@ -1363,6 +1363,10 @@ class StaticFilesNoCache(BaseStaticFiles):
         response.headers["Expires"] = "0"
         return response
 
+# JukeBoB platform API used by the app: accounts, wallets, live parties, search, recognition.
+from platform_api import router as platform_router
+app.include_router(platform_router)
+
 import pathlib
 BACKEND_DIR = pathlib.Path(__file__).parent.resolve()
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
@@ -1370,5 +1374,5 @@ app.mount("/", StaticFilesNoCache(directory=str(FRONTEND_DIR), html=True), name=
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("PORT", "5000"))
+    port = int(os.getenv("PORT", "8080"))
     uvicorn.run(app, host="0.0.0.0", port=port)
