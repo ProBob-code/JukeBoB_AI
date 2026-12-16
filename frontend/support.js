@@ -24,25 +24,17 @@
   'use strict';
 
   // ------------------------------------------------------------------ assets
-  // Claude Design served images as /_blob/<hash>. Map them to the files in /assets.
-  var BLOBS = {
-    'a3bc1f3103b119acebcba58022aaf7e2': 'assets/wall-dark.jpg',
-    '0664a1d9980d92a1f2cc31fef809ce69': 'assets/wall-phone.jpg',
-    '462d7bb0dd4dc0b58d7f1fa3d0d6f114': 'assets/wall-yellow.jpg',
-    'bcc8aa2c18d9162c5ffba3ae6528e88c': 'assets/logo-icon.png',
-    '3178a6170fb80d6f64ab0881eb03fa16': 'assets/logo-icon.png',
-    'a19038b6458c535283293302b523c6ea': 'assets/logo-cutout.png'
-  };
+  // Claude Design serves images as /_blob/<hash>. The same files live in frontend/_blob/.
+  var PATCH = 'a19038b6458c535283293302b523c6ea'; // torn yellow brick-wall patch the hero sprays onto
   var BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     return s ? s.slice(0, s.lastIndexOf('/') + 1) : '';
   })();
-  // Anything else is served from frontend/_blob/<hash> (the website hero's stencil sheets go there).
   function fixBlobs(src) {
     return src
-      .replace(/\/_blob\/([a-f0-9]{32})/g, function (m, h) { return BASE + (BLOBS[h] || '_blob/' + h); })
+      .replace(/\/_blob\/([a-f0-9]{32})/g, function (m, h) { return BASE + '_blob/' + h; })
       // Claude Design fills this placeholder with the hero patch image at export time.
-      .replace(/'__PATCH__'/g, "'" + BASE + BLOBS['a19038b6458c535283293302b523c6ea'] + "'");
+      .replace(/'__PATCH__'/g, "'" + BASE + '_blob/' + PATCH + "'");
   }
 
   // iPhone/iPad Safari: 100vh is the height *without* the address bar, so a full-height app

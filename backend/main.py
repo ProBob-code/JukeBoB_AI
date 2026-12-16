@@ -1355,9 +1355,35 @@ async def get_wtpt_approved_events(city: Optional[str] = None):
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles as BaseStaticFiles
 
+def sniff_image_type(file_path) -> Optional[str]:
+    """Design images in /_blob/ have no extension: tell the browser what they are."""
+    try:
+        with open(file_path, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return None
+    if head.startswith(b"\x89PNG"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
 class StaticFilesNoCache(BaseStaticFiles):
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
+        norm = path.replace("\\", "/")
+        if norm.startswith("_blob/") and response.status_code == 200:
+            kind = sniff_image_type(FRONTEND_DIR / norm)
+            if kind:
+                response.headers["Content-Type"] = kind
+            # named by content hash, so they never change
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
