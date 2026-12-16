@@ -23,6 +23,23 @@
 (function () {
   'use strict';
 
+  // ------------------------------------------------------------------ scrollbars
+  // One branded scrollbar for every page: ink track, pink-to-purple thumb that turns yellow on hover.
+  (function () {
+    var st = document.createElement('style');
+    st.textContent =
+      '::-webkit-scrollbar{width:12px;height:12px}' +
+      '::-webkit-scrollbar-track{background:#111010}' +
+      '::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#FF2E88,#7A3CFF);border:3px solid #111010;border-radius:999px;min-height:48px}' +
+      '::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#FFDE59,#FF2E88)}' +
+      '::-webkit-scrollbar-thumb:active{background:#FFDE59}' +
+      '::-webkit-scrollbar-corner{background:#111010}' +
+      '::-webkit-scrollbar-button{display:none;width:0;height:0}' +
+      // Firefox has no ::-webkit-scrollbar: use its standard properties instead
+      '@supports not selector(::-webkit-scrollbar){html,body,*{scrollbar-color:#FF2E88 #111010;scrollbar-width:thin}}';
+    (document.head || document.documentElement).appendChild(st);
+  })();
+
   // ------------------------------------------------------------------ assets
   // Claude Design serves images as /_blob/<hash>. The same files live in frontend/_blob/.
   var PATCH = 'a19038b6458c535283293302b523c6ea'; // torn yellow brick-wall patch the hero sprays onto
