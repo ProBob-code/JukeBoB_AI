@@ -65,3 +65,7 @@ backend/data/*.tmp
 
 # Image hand-off from Claude Design (copied into frontend/_blob/)
 JukeBoB-blob-images/
+
+# Cloudflare wrangler local state
+.wrangler/
+node_modules/

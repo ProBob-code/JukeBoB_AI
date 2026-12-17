@@ -1,0 +1,12 @@
+// Cloudflare Workers: serves the website and web app in frontend/ as static files.
+// The API (backend/, FastAPI) does not run here. Host it on its own and put its address
+// in frontend/config.js (window.JUKEBOB_API).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jukebob-ai",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./frontend",
+    "not_found_handling": "404-page"
+  }
+}
