@@ -19,6 +19,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/logo-icon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<script>
+// Links like jukebob.app/#jam open that screen of the app.
+(function () {
+  var h = (location.hash || '').toLowerCase();
+  if (/^#(jukebox|jam|aidj|dj|wtpt|join|host|create|profile)$/.test(h)) location.replace('app.html' + h);
+})();
+</script>
 <script src="./support.js"></script>
 </head>
 <body>

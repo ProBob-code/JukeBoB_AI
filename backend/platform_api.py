@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import requests
-from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 DATA_FILE = Path(os.getenv("JUKEBOB_DATA") or (Path(__file__).parent / "data" / "platform.json"))
@@ -90,20 +90,6 @@ db = Store(DATA_FILE)
 
 
 # ---------------------------------------------------------------- accounts
-def hash_pw(pw: str, salt: Optional[str] = None) -> str:
-    salt = salt or secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000)
-    return salt + "$" + dk.hex()
-
-
-def check_pw(pw: str, stored: str) -> bool:
-    try:
-        salt, _ = stored.split("$", 1)
-    except ValueError:
-        return False
-    return hmac.compare_digest(hash_pw(pw, salt), stored)
-
-
 def staff_emails() -> List[str]:
     return [e.strip().lower() for e in env("ADMIN_EMAILS").split(",") if e.strip()]
 
@@ -130,7 +116,7 @@ def public_user(u: Dict[str, Any]) -> Dict[str, Any]:
         "wallet": {"free": u["free"], "paid": u["paid"], "hold": held},
         "ledger": u.get("ledger", [])[:30], "stats": u.get("stats", {}),
         "cred_free": u.get("cred_free", 0), "earn_free": u.get("earn_free", 0), "earn_paid": u.get("earn_paid", 0),
-        "parties": u.get("parties", [])[:10], "staff": u["email"] in staff_emails(), "google": bool(u.get("google")),
+        "parties": u.get("parties", [])[:10], "staff": bool(u["email"]) and u["email"] in staff_emails(), "google": bool(u.get("google")), "pass": bool(u.get("keyh")),
     }
 
 
@@ -165,15 +151,76 @@ def add_ledger(u: Dict[str, Any], text: str, amt: str, kind: str) -> None:
     del u["ledger"][60:]
 
 
-class SignupIn(BaseModel):
+# ---------------------------------------------------------------- Party Pass
+# Sign-up with no email or password: a name and a colour make the account, and the server
+# hands back a Party Key (four words and four digits, about 45 bits) for signing in on
+# another device. Only a hash of the key is stored. Google can be connected later to sync.
+KEY_WORDS = (
+    "amber anthem arcade atlas aura bass beacon beat bingo bloom blaze bongo boom bounce brass breeze "
+    "bubble cactus candy canyon cedar chant charm chorus cider cinema citrus clap cloud clover cobalt "
+    "comet coral cosmic crown crystal cymbal dance dash delta disco drift drum dune echo ember encore "
+    "fable falcon fiesta flame flare flash flute fog forest fox frost funk galaxy gecko giant ginger "
+    "glide glitter glow gold groove guitar harbor harp haze hero honey hoop horizon hype indigo iris "
+    "island ivory jade jazz jelly jet jingle jolly jungle karma kite koala lagoon lantern laser lava "
+    "lemon lilac lime lotus lucky lunar lyric magic mango maple marble meadow melody meteor mint mirror "
+    "mocha moon mosaic motion nebula neon nova oasis ocean olive onyx opal orbit orchid otter panda "
+    "papaya party pearl pepper piano pixel planet plum pulse quartz quest radio rain rapid raven reggae "
+    "remix rhythm ripple river robin rocket rumba saffron salsa samba sapphire scarlet shadow shimmer "
+    "siren sky solar sonic spark spice spiral splash spring star stereo storm strobe summer sunset "
+    "swing tabla taco tango tempo thunder tiger topaz track treble tribe tulip tune turbo twist ukulele "
+    "unity vapor velvet venus vinyl viola violet vista vivid voice volt waltz wave willow wind wonder "
+    "yodel zebra zen zephyr zigzag zinc zing zoom"
+).split()
+_key_fails: Dict[str, List[float]] = {}
+
+
+def new_party_key() -> str:
+    words = [secrets.choice(KEY_WORDS) for _ in range(4)]
+    return "-".join(words) + "-%04d" % secrets.randbelow(10000)
+
+
+def norm_key(key: str) -> str:
+    return "-".join(re.findall(r"[a-z]+|[0-9]+", (key or "").lower()))
+
+
+def key_hash(key: str) -> str:
+    return hashlib.sha256(("jukebob-party-key:" + norm_key(key)).encode()).hexdigest()
+
+
+def set_party_key(u: Dict[str, Any]) -> str:
+    """Give the user a fresh Party Key (the old one stops working). Call with db.lock held."""
+    keys = db.data.setdefault("keys", {})
+    if u.get("keyh"):
+        keys.pop(u["keyh"], None)
+    while True:
+        key = new_party_key()
+        h = key_hash(key)
+        if h not in keys:
+            break
+    keys[h] = u["id"]
+    u["keyh"] = h
+    return key
+
+
+def client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
+
+
+def key_limited(ip: str) -> bool:
+    now = time.time()
+    fails = [t for t in _key_fails.get(ip, []) if now - t < 600]
+    _key_fails[ip] = fails
+    return len(fails) >= 10
+
+
+class PassIn(BaseModel):
     name: str
-    email: str
-    password: str
+    color: Optional[str] = None
 
 
-class LoginIn(BaseModel):
-    email: str
-    password: str
+class KeyIn(BaseModel):
+    key: str
 
 
 class GoogleIn(BaseModel):
@@ -189,9 +236,6 @@ class ProfileIn(BaseModel):
     setup: Optional[bool] = None
 
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
 @router.get("/api/v1/config")
 def config():
     return {
@@ -204,41 +248,49 @@ def config():
     }
 
 
-@router.post("/api/v1/auth/signup")
-def signup(body: SignupIn):
-    email = body.email.strip().lower()
-    if not EMAIL_RE.match(email):
-        raise HTTPException(400, "Enter a valid email address.")
-    if len(body.password) < 8:
-        raise HTTPException(400, "Use at least 8 characters for your password.")
+@router.post("/api/v1/auth/pass")
+def party_pass(body: PassIn):
+    name = body.name.strip()[:24]
+    if not name:
+        raise HTTPException(400, "Tell us the name guests should see.")
     with db.lock:
-        if email in db.data["emails"]:
-            raise HTTPException(409, "That email already has an account. Log in instead.")
-        u = new_user(body.name, email)
-        u["pw"] = hash_pw(body.password)
+        u = new_user(name, "")
+        if body.color and re.match(r"^#[0-9A-Fa-f]{6}$", body.color):
+            u["color"] = body.color
         db.data["users"][u["id"]] = u
-        db.data["emails"][email] = u["id"]
+        key = set_party_key(u)
         db.save()
-    return {"token": issue_token(u["id"]), "user": public_user(u), "new": True}
+    return {"token": issue_token(u["id"]), "user": public_user(u), "new": True, "key": key}
 
 
-@router.post("/api/v1/auth/login")
-def login(body: LoginIn):
-    email = body.email.strip().lower()
-    uid = db.data["emails"].get(email)
+@router.post("/api/v1/auth/key")
+def key_login(body: KeyIn, request: Request):
+    ip = client_ip(request)
+    if key_limited(ip):
+        raise HTTPException(429, "Too many tries. Wait 10 minutes and try again.")
+    uid = db.data.get("keys", {}).get(key_hash(body.key)) if norm_key(body.key) else None
     u = db.data["users"].get(uid) if uid else None
-    if not u or not u.get("pw") or not check_pw(body.password, u["pw"]):
-        raise HTTPException(401, "Wrong email or password.")
+    if not u:
+        _key_fails.setdefault(ip, []).append(time.time())
+        raise HTTPException(401, "That Party Key doesn't match an account. Check the words and the number.")
     return {"token": issue_token(u["id"]), "user": public_user(u), "new": False}
 
 
-@router.post("/api/v1/auth/google")
-def google_login(body: GoogleIn):
+@router.post("/api/v1/me/key")
+def new_key(authorization: Optional[str] = Header(None)):
+    u = need_user(authorization)
+    with db.lock:
+        key = set_party_key(u)
+        db.save()
+    return {"key": key, "user": public_user(u)}
+
+
+def verify_google(credential: str) -> Dict[str, Any]:
     cid = env("GOOGLE_CLIENT_ID")
     if not cid:
         raise HTTPException(503, "Google sign-in is not set up yet.")
     try:
-        r = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": body.credential}, timeout=10)
+        r = requests.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": credential}, timeout=10)
         info = r.json()
     except Exception:
         raise HTTPException(502, "Could not reach Google. Try again.")
@@ -246,6 +298,35 @@ def google_login(body: GoogleIn):
         raise HTTPException(401, "Google sign-in failed.")
     if str(info.get("email_verified")).lower() != "true":
         raise HTTPException(401, "Verify your Google email first.")
+    return info
+
+
+@router.post("/api/v1/me/google")
+def link_google(body: GoogleIn, authorization: Optional[str] = Header(None)):
+    u = need_user(authorization)
+    info = verify_google(body.credential)
+    sub, email = info["sub"], info.get("email", "").lower()
+    with db.lock:
+        other = db.data["google"].get(sub) or (db.data["emails"].get(email) if email else None)
+        if other and other != u["id"]:
+            raise HTTPException(409, "That Google account already has its own JukeBoB account. Sign out and use Continue with Google to open it.")
+        if u.get("google") and u["google"] != sub:
+            raise HTTPException(409, "This account is already connected to a different Google account.")
+        u["google"] = sub
+        u["picture"] = info.get("picture", "")
+        if email:
+            if u.get("email") and u["email"] != email:
+                db.data["emails"].pop(u["email"], None)
+            u["email"] = email
+            db.data["emails"][email] = u["id"]
+        db.data["google"][sub] = u["id"]
+        db.save()
+    return {"user": public_user(u)}
+
+
+@router.post("/api/v1/auth/google")
+def google_login(body: GoogleIn):
+    info = verify_google(body.credential)
     sub, email = info["sub"], info.get("email", "").lower()
     new = False
     with db.lock:
