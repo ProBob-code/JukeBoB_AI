@@ -1763,7 +1763,7 @@ class Component extends DCLogic {
       tasteCount: U.tastes.length,
       // home
       goCreate: nav('create'), goJoin: nav('join'), goJukebox: nav('jukebox'), goJam: nav('jam'), goDj: nav('dj'), goWtpt: nav('wtpt'), goSettings: nav('settings'), goWallet: nav('wallet'),
-      greet: 'Hey ' + (U.name || 'Bob'),
+      greet: U.name ? 'Hey ' + U.name : 'Hey there',
       // create
       ptitle: s.ptitle, onPtitle: function (e) { self.set({ ptitle: e.target.value }); },
       cModes: [['jukebox', 'Jukebox', 'Guests request, vote and bid. The AI logs what you play.'], ['dj', 'AI DJ', 'Two decks auto-mix the crowd list.'], ['jam', 'JAM', 'Play live, the AI adds the beat.']].map(function (m) { var on = s.cMode === m[0]; return { label: m[1], text: m[2], on: on, bg: on ? '#FFDE59' : '#FDF9F5', pick: function () { self.set({ cMode: m[0] }); } }; }),
@@ -1860,7 +1860,7 @@ class Component extends DCLogic {
       editing: !!s.editing, notEditing: !s.editing,
       editProfile: function () { var x = self.cur(); self.set({ editing: !x.editing, nameDraft: x.user.name || '' }); },
       saveProfile: function () { var x = self.cur(); self.set({ editing: false }); self.saveMe({ name: (x.nameDraft || x.user.name || '').trim() || x.user.name, color: x.user.color, city: x.user.city, tastes: x.user.tastes }).then(function () { self.toast('Profile saved'); }); },
-      uHandle: '@' + (U.name || 'bob').toLowerCase().replace(/[^a-z0-9]/g, ''), memberSince: s.acct && s.acct.since ? 'since ' + new Date(s.acct.since * 1000).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '',
+      uHandle: '@' + ((U.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'you'), memberSince: s.acct && s.acct.since ? 'since ' + new Date(s.acct.since * 1000).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '',
       pCred: ((s.acct || {}).cred_free || 0).toLocaleString('en-IN'), pCredPct: Math.min(100, Math.round(((s.acct || {}).cred_free || 0) / 50)), pCredLine: ((s.acct || {}).cred_free || 0) >= 5000 ? 'Verified artist level reached' : (5000 - ((s.acct || {}).cred_free || 0)).toLocaleString('en-IN') + ' to Verified artist',
       pFree: me.free, coinsHold: me.hold, pPaid: me.paid, pHold: me.hold,
       refillFromProfile: function () { self.go('wallet'); self.set({ sheet: true, payStep: 'pick' }); },
