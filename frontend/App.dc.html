@@ -641,8 +641,16 @@ class Component extends DCLogic {
     opts = opts || {}; var h = {}, t = this.token();
     if (t) h.Authorization = 'Bearer ' + t;
     if (opts.body) h['Content-Type'] = 'application/json';
+    var offline = function (status) { var e = new Error("Can't reach JukeBoB right now. Check your connection and try again in a minute."); e.status = status; e.offline = true; return e; };
     return fetch(this.apiBase() + path, { method: opts.method || (opts.body || opts.form ? 'POST' : 'GET'), headers: h, body: opts.form || (opts.body ? JSON.stringify(opts.body) : undefined) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(typeof j.detail === 'string' ? j.detail : 'Something went wrong (' + r.status + ').'); e.status = r.status; throw e; } return j; }); });
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (r.ok) return j || {};
+          // no JukeBoB answer at all (the server is down, asleep or moved): say so plainly
+          if (!j || typeof j.detail !== 'string') { if (!j || r.status >= 502) throw offline(r.status); }
+          var e = new Error(typeof j.detail === 'string' ? j.detail : 'Something went wrong (' + r.status + ').'); e.status = r.status; throw e;
+        });
+      }, function () { throw offline(0); });
   }
   me() { var x = this.cur(); return x.meName || (x.user && x.user.name) || ''; }
   myWallet() { var a = this.cur().acct; return a && a.wallet ? a.wallet : { free: 0, paid: 0, hold: 0 }; }
