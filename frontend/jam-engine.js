@@ -945,5 +945,5 @@
         return new Blob([data], { type: 'audio/wav' });
     }
 
-    window.JamEngine = { analyze, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName };
+    window.JamEngine = { analyze, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster };
 })();

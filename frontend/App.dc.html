@@ -545,6 +545,7 @@ class Component extends DCLogic {
     ];
   }
   song(id) {
+    if (id === 'jam' && this._jamSong) return this._jamSong;
     var st = this._s || this.state, c = st && st.cat && st.cat[id];
     if (c) return c;
     if (this._seen && this._seen[id]) return this._seen[id];
@@ -552,6 +553,7 @@ class Component extends DCLogic {
     return b || { id: id, t: 'Unknown song', a: '', d: 210, c: '#5A5560' };
   }
   meta(id) {
+    if (id === 'jam') { var J = this._jamSong || {}; return { album: 'JAM studio', year: '', genre: J.genre || 'JAM', bpm: J.bpm || 100, key: J.key || 'C major' }; }
     if (typeof id !== 'number') { var sg = this.song(id); return { album: sg.album || '', year: sg.year || '', genre: sg.genre || '', bpm: '', key: '' }; }
     var A = ['Monsoon Tapes', 'City Lights', 'After Hours', 'Late Night Chai', 'Gold Edition', 'Neon Diaries', 'Rickshaw Sessions'];
     var G = ['Bollywood dance', 'Punjabi pop', 'EDM', 'Hip-hop', 'Indie pop', 'House', 'Retro remix'];
@@ -1034,6 +1036,19 @@ class Component extends DCLogic {
     var E = this.jamEng(); if (!E || !E.track) return;
     if (this.cur().jamPlay) { E.stop(); this.set({ jamPlay: false }); }
     else { E.ensureCtx().resume(); E.start(); this.set({ jamPlay: true }); }
+  }
+  jamSendToDj() {
+    var E = this.jamEng(), s = this.cur(), r = s.jamRes; if (!E || !E.track || !r) return;
+    E.stop();
+    var G = window.JamEngine.GENRES[E.track.genre] || {}, dj = this.djInit(), live = s.xf < 50 ? 'A' : 'B';
+    var k = dj.A.playing && live === 'A' ? 'B' : 'A';
+    this._jamDeck = { track: JSON.parse(JSON.stringify(E.track)), layers: { drums: true, bass: true, keys: true }, mix: { drums: s.mixD / 100, bass: s.mixB / 100, keys: s.mixK / 100 } };
+    this._jamSong = { id: 'jam', t: 'Your JAM · ' + (G.name || s.jamStyle), a: ((s.user && s.user.name) || 'You') + ' · JAM studio', d: 240, c: '#FF2E88', genre: G.name || s.jamStyle, bpm: Math.round(E.track.bpm), key: r.key };
+    if (this._scrBuf) ['A', 'B'].forEach(function (x) { if (this._scrBuf[x] && /^jam:/.test(this._scrBuf[x].key)) delete this._scrBuf[x]; }, this);
+    if (dj[k].playing && dj[k].sid === 'jam') dj[k].playing = false;
+    this.set({ jamPlay: false });
+    this.djLoad(k, 'jam');
+    dj.panel = k; this.go('dj'); this.djTouch();
   }
   jamMix(layer, key, v) { var u = {}; u[key] = v; this.set(u); var E = this.jamEng(); if (E) E.setMix(layer, v / 100); }
   admLoad() { var self = this; this.api('/api/v1/admin/overview').then(function (j) { self.set({ admData: j }); }).catch(function (e) { self.toast(e.message); }); }
@@ -1806,7 +1821,7 @@ class Component extends DCLogic {
       mixD: s.mixD, mixB: s.mixB, mixK: s.mixK,
       onMixD: function (e) { self.jamMix('drums', 'mixD', +e.target.value); }, onMixB: function (e) { self.jamMix('bass', 'mixB', +e.target.value); }, onMixK: function (e) { self.jamMix('keys', 'mixK', +e.target.value); },
       jamPlay: s.jamPlay, jamPlayLabel: s.jamPlay ? '■ Stop the beat' : '▶ Play the beat', toggleJamPlay: function () { self.jamPlayToggle(); },
-      jamToDj: function () { var E = self.jamEng(); if (E) E.stop(); self.set({ deckAJam: true, xf: 0, jamPlay: false }); self.go('dj'); self.toast('Your JAM loop is on Deck A'); },
+      jamToDj: function () { self.jamSendToDj(); },
       // AI DJ
       dA: s.deckAJam ? 'Your JAM loop · ' + s.jamStyle : dA.t, dAa: s.deckAJam ? U.name + (s.jamRes ? ' · ' + s.jamRes.bpm + ' BPM · ' + s.jamRes.key : '') : dA.a + ' · ' + mA.bpm + ' BPM · ' + mA.key, dAc: s.deckAJam ? '#FF2E88' : dA.c,
       dB: dB.t, dBa: dB.a + ' · ' + mB.bpm + ' BPM · ' + mB.key, dBc: dB.c,
@@ -1995,7 +2010,12 @@ class Component extends DCLogic {
   }
   djBpm(d) { return this.meta(d.sid).bpm * (1 + d.pitch / 100) * (d.braking ? Math.max(0, 1 - (Date.now() - d.braking) / 900) : 1); }
   djBeats(d) { return Math.floor(this.song(d.sid).d * this.meta(d.sid).bpm / 60); }
-  camelot(key) { return { 'A minor': [8, 'A'], 'C major': [8, 'B'], 'F# minor': [11, 'A'], 'D major': [10, 'B'], 'G minor': [6, 'A'], 'E minor': [9, 'A'], 'B flat major': [6, 'B'] }[key] || [1, 'A']; }
+  camelot(key) {
+    var m = /^([A-G])(#| sharp|b| flat)?\s*(major|minor)?/i.exec(String(key || '').trim()); if (!m) return [1, 'A'];
+    var acc = m[2] || '', pc = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()] + (/#|sharp/.test(acc) ? 1 : /b|flat/.test(acc) ? -1 : 0);
+    var minor = /minor/i.test(m[3] || ''), maj = ((minor ? pc + 3 : pc) % 12 + 12) % 12;
+    return [((maj * 7) % 12 + 7) % 12 + 1, minor ? 'A' : 'B'];
+  }
   djMatch(sidA, sidB) {
     var a = this.meta(sidA), b = this.meta(sidB), ca = this.camelot(a.key), cb = this.camelot(b.key);
     var diff = Math.abs(a.bpm - b.bpm) / b.bpm, near = Math.abs(ca[0] - cb[0]), ok = (ca[0] === cb[0]) || (ca[1] === cb[1] && (near === 1 || near === 11));
@@ -2074,8 +2094,25 @@ class Component extends DCLogic {
     else { f.type = 'highpass'; f.frequency.value = 7200; var open = kind === 'ohat'; g.gain.setValueAtTime(open ? 0.16 : 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + (open ? 0.22 : 0.05)); }
     s.connect(f); f.connect(g); g.connect(inp); s.start(t, Math.random() * 0.5); s.stop(t + 0.3);
   }
+  djJamOut(k) {
+    var J = window.JamEngine, M = (this._jamDeck && this._jamDeck.mix) || {}, o = (this._jamOuts = this._jamOuts || {})[k];
+    if (!o || o.ac !== this.ac) {
+      var ac = this.ac, glue = J.buildMaster(ac, this.chain[k].inp, 0.6); o = { ac: ac };
+      ['drums', 'bass', 'keys'].forEach(function (l) { var g = ac.createGain(); g.connect(glue.input); o[l] = g; });
+      this._jamOuts[k] = o;
+    }
+    ['drums', 'bass', 'keys'].forEach(function (l) { o[l].gain.value = M[l] == null ? 1 : M[l]; });
+    return o;
+  }
   djStep(k, step, t) {
-    var d = this.dj[k], m = this.meta(d.sid), sp = 15 / Math.max(40, this.djBpm(d));
+    var d = this.dj[k];
+    if (d.sid === 'jam') {
+      var JD = this._jamDeck, J = window.JamEngine; if (!JD || !J || !J.scheduleStep) return;
+      var js = step % JD.track.totalSteps;
+      J.scheduleStep(this.ac, this.djJamOut(k), JD.track, JD.layers, js, t + J.swingOffset(JD.track, js, 15 / Math.max(40, this.djBpm(d))));
+      return;
+    }
+    var m = this.meta(d.sid), sp = 15 / Math.max(40, this.djBpm(d));
     var beat = Math.floor(step / 4), s16 = step % 4, bar = Math.floor(beat / 4), b4 = beat % 4, sect = bar % 32;
     var breakdown = sect >= 24 && sect < 28, intro = bar < 4;
     var minor = /minor/.test(m.key), names = { 'A': 9, 'B flat': 10, 'C': 0, 'D': 2, 'E': 4, 'F#': 6, 'G': 7 };
@@ -2234,7 +2271,7 @@ class Component extends DCLogic {
   }
   djTouch() { this.dj.rev++; this.set({ djRev: this.dj.rev }); }
   djWave(sid, n) {
-    var out = [], seed = sid * 9301;
+    var out = [], seed = (typeof sid === 'number' ? sid : String(sid).split('').reduce(function (h, c) { return (h * 31 + c.charCodeAt(0)) % 997; }, 7)) * 9301;
     for (var i = 0; i < n; i++) { seed = (seed * 9301 + 49297) % 233280; var bar = Math.floor(i / n * 64), sect = bar % 32, base = bar < 4 ? 0.35 : sect >= 24 && sect < 28 ? 0.25 : 0.7;
       out.push(Math.round((base + (seed / 233280) * 0.3) * 100)); }
     return out;
