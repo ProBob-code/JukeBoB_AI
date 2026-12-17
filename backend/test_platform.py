@@ -29,8 +29,8 @@ app.include_router(platform_api.router)
 c = TestClient(app)
 
 
-def signup(name, email):
-    r = c.post("/api/v1/auth/signup", json={"name": name, "email": email, "password": "password123"})
+def signup(name):
+    r = c.post("/api/v1/auth/pass", json={"name": name})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 
@@ -43,21 +43,59 @@ def me(t):
     return c.get("/api/v1/me", headers=auth(t)).json()["user"]
 
 
-def test_signup_gift_login_and_duplicates():
-    t = signup("Asha", "asha@test.dev")
+def test_party_pass_gift_and_key_login():
+    r = c.post("/api/v1/auth/pass", json={"name": "Asha", "color": "#2EE6FF"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    key, t = j["key"], j["token"]
+    assert len(key.split("-")) == 5 and key.split("-")[-1].isdigit()
     u = me(t)
     assert u["wallet"] == {"free": 500, "paid": 0, "hold": 0}
-    assert c.post("/api/v1/auth/signup", json={"name": "A", "email": "ASHA@test.dev", "password": "password123"}).status_code == 409
-    assert c.post("/api/v1/auth/login", json={"email": "asha@test.dev", "password": "wrong-pass"}).status_code == 401
-    assert c.post("/api/v1/auth/login", json={"email": "asha@test.dev", "password": "password123"}).status_code == 200
+    assert u["name"] == "Asha" and u["color"] == "#2EE6FF" and u["email"] == "" and u["pass"] and not u["google"]
+    assert c.post("/api/v1/auth/pass", json={"name": "  "}).status_code == 400
+
+    # the key signs in on another device, typed with any case and spacing
+    typed = "  " + key.upper().replace("-", " ") + " "
+    r2 = c.post("/api/v1/auth/key", json={"key": typed})
+    assert r2.status_code == 200 and r2.json()["user"]["id"] == u["id"]
+    assert c.post("/api/v1/auth/key", json={"key": ""}).status_code == 401
+
+    # a new key replaces the old one
+    k2 = c.post("/api/v1/me/key", headers=auth(t)).json()["key"]
+    assert k2 != key
+    assert c.post("/api/v1/auth/key", json={"key": key}).status_code == 401
+    assert c.post("/api/v1/auth/key", json={"key": k2}).status_code == 200
+
+    # email sign-up is gone; Google needs its client id
+    assert c.post("/api/v1/auth/signup", json={"name": "A", "email": "a@test.dev", "password": "password123"}).status_code in (404, 405)
+    assert c.post("/api/v1/me/google", headers=auth(t), json={"credential": "x"}).status_code == 503
     assert c.get("/api/v1/me").status_code == 401
+
+
+def test_key_login_is_rate_limited():
+    hdr = {"X-Forwarded-For": "203.0.113.9"}
+    codes = [c.post("/api/v1/auth/key", headers=hdr, json={"key": "wrong-wrong-wrong-wrong-%04d" % i}).status_code for i in range(11)]
+    assert codes[:10] == [401] * 10 and codes[10] == 429
+
+
+def test_link_google_later(monkeypatch):
+    monkeypatch.setattr(platform_api, "verify_google", lambda cred: {"sub": "g-" + cred, "email": cred + "@gmail.test", "picture": ""})
+    t = signup("Ravi")
+    u = c.post("/api/v1/me/google", headers=auth(t), json={"credential": "ravi"}).json()["user"]
+    assert u["google"] and u["email"] == "ravi@gmail.test"
+    # signing in with that Google account opens the same account
+    r = c.post("/api/v1/auth/google", json={"credential": "ravi"}).json()
+    assert r["user"]["id"] == u["id"] and r["user"]["wallet"]["free"] == 500
+    # a Google account that already belongs to someone else can't be attached
+    t2 = signup("Mira")
+    assert c.post("/api/v1/me/google", headers=auth(t2), json={"credential": "ravi"}).status_code == 409
 
 
 def test_features_off_without_keys():
     cfg = c.get("/api/v1/config").json()
     assert cfg["youtube"] is False and cfg["recognition"] is None and cfg["payments"] is False
     assert c.get("/api/v1/music/search?q=hello").status_code == 503
-    t = signup("Kim", "kim@test.dev")
+    t = signup("Kim")
     assert c.post("/api/v1/wallet/topup", headers=auth(t)).status_code == 501
 
 
@@ -87,8 +125,8 @@ def live():
     proc.wait(10)
 
 
-def live_signup(base, name, email):
-    r = requests.post(base + "/api/v1/auth/signup", json={"name": name, "email": email, "password": "password123"})
+def live_signup(base, name):
+    r = requests.post(base + "/api/v1/auth/pass", json={"name": name})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 
@@ -114,7 +152,7 @@ def wsurl(base, code, tok):
 
 
 def test_party_relay_holds_and_charges(live):
-    ht, gt, ot = live_signup(live, "Host", "host@test.dev"), live_signup(live, "Guest", "guest@test.dev"), live_signup(live, "Other", "other@test.dev")
+    ht, gt, ot = live_signup(live, "Host"), live_signup(live, "Guest"), live_signup(live, "Other")
     code = requests.post(live + "/api/v1/parties", headers=auth(ht), json={"title": "Night"}).json()["party"]["code"]
 
     async def flow():
@@ -155,7 +193,7 @@ def test_party_relay_holds_and_charges(live):
 
 
 def test_release_refunds_and_end_party_clears_holds(live):
-    ht, gt = live_signup(live, "H2", "h2@test.dev"), live_signup(live, "G2", "g2@test.dev")
+    ht, gt = live_signup(live, "H2"), live_signup(live, "G2")
     code = requests.post(live + "/api/v1/parties", headers=auth(ht), json={"title": "N2"}).json()["party"]["code"]
 
     async def flow():
