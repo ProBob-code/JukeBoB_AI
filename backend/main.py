@@ -1355,13 +1355,43 @@ async def get_wtpt_approved_events(city: Optional[str] = None):
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles as BaseStaticFiles
 
+def sniff_image_type(file_path) -> Optional[str]:
+    """Design images in /_blob/ have no extension: tell the browser what they are."""
+    try:
+        with open(file_path, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return None
+    if head.startswith(b"\x89PNG"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
 class StaticFilesNoCache(BaseStaticFiles):
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
+        norm = path.replace("\\", "/")
+        if norm.startswith("_blob/") and response.status_code == 200:
+            kind = sniff_image_type(FRONTEND_DIR / norm)
+            if kind:
+                response.headers["Content-Type"] = kind
+            # named by content hash, so they never change
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
         return response
+
+# JukeBoB platform API used by the app: accounts, wallets, live parties, search, recognition.
+from platform_api import router as platform_router
+app.include_router(platform_router)
 
 import pathlib
 BACKEND_DIR = pathlib.Path(__file__).parent.resolve()
@@ -1370,5 +1400,5 @@ app.mount("/", StaticFilesNoCache(directory=str(FRONTEND_DIR), html=True), name=
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("PORT", "5000"))
+    port = int(os.getenv("PORT", "8080"))
     uvicorn.run(app, host="0.0.0.0", port=port)

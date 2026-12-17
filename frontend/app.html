@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- maximum-scale=1 stops iPhone Safari zooming in when a text field is tapped; pinch zoom still works -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0A0C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JukeBoB">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>JukeBoB</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/logo-icon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<script src="./config.js"></script>
+<script src="./jam-engine.js"></script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Permanent+Marker&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;background:#0B0A0C;overflow-x:hidden}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+/* iPhone notch and home indicator: keep the top bar and the bottom nav clear of them */
+.dev-phone .nav{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.dev-phone .tbar,.dev-phone .nav{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+</style>
+</helmet>
+<dc-import name="App" device="{{device}}"></dc-import>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{}'>
+// The JukeBoB app. Picks the layout from the viewport (docs/07-responsive-layouts.md):
+// phone < 700 px, tablet 700-1099 px, desktop >= 1100 px, dual-screen when the viewport
+// is split into two segments (foldables and dual-screen devices). ?device= forces one.
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.forced = new URLSearchParams(location.search).get('device');
+    this.state = { device: this.pick() };
+  }
+  pick() {
+    if (/^(phone|tablet|duo|desktop)$/.test(this.forced || '')) return this.forced;
+    var duo = false;
+    try { duo = window.matchMedia('(horizontal-viewport-segments: 2)').matches || !!(window.viewport && window.viewport.segments && window.viewport.segments.length === 2); } catch (e) {}
+    if (duo) return 'duo';
+    var w = window.innerWidth;
+    return w < 700 ? 'phone' : w < 1100 ? 'tablet' : 'desktop';
+  }
+  componentDidMount() {
+    var self = this;
+    this._on = function () { var d = self.pick(); if (d !== self.state.device) self.setState({ device: d }); };
+    window.addEventListener('resize', this._on);
+  }
+  componentWillUnmount() { window.removeEventListener('resize', this._on); }
+  renderVals() { return this.state; }
+}
+</script>
+</body>
+</html>

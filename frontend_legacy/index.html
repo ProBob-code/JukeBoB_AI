@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JUKEBOB - Entertainment Platform</title>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/theme-aurora.css">
+    <meta name="theme-color" content="#07060d">
+    <link rel="icon" href="/icon.png" type="image/png">
+</head>
+
+<body>
+    <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div id="app">
+        <!-- Main Home Screen -->
+        <div id="main-home" class="screen active">
+            <div class="container">
+                <header class="hero">
+                    <div class="hero-brand">
+                        <img src="/logo.png" alt="JUKEBOB Logo" class="main-logo">
+                        <div class="hero-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                    </div>
+                    <span class="hero-kicker">● LIVE PARTY OS</span>
+                    <h1 class="hero-title">Turn every guest<br>into the <span class="grad-text">DJ.</span></h1>
+                    <p class="tagline">Scan, request, vote, tip and react — the crowd runs the playlist, the host gets paid.</p>
+                    <div class="hero-ctas">
+                        <button class="btn btn-primary" onclick="showSection('jukebox'); showJukeboxScreen('create-jukebox')">🎤 Host a party</button>
+                        <button class="btn btn-secondary" onclick="showSection('jukebox'); showJukeboxScreen('join-jukebox')">🎉 Join with a code</button>
+                    </div>
+                </header>
+
+                <div class="marquee" aria-hidden="true">
+                    <div class="marquee-track">
+                        <span>🔥 Crowd votes reorder the queue</span><span>👑 Tip ₹10+ for the VIP lane</span><span>⚡ Boost any song</span><span>🙌 Live hype meter</span><span>📲 Scan-to-join QR</span><span>🎸 JAM: strum chords → instant beat</span><span>💸 Instant UPI payouts</span>
+                        <span>🔥 Crowd votes reorder the queue</span><span>👑 Tip ₹10+ for the VIP lane</span><span>⚡ Boost any song</span><span>🙌 Live hype meter</span><span>📲 Scan-to-join QR</span><span>🎸 JAM: strum chords → instant beat</span><span>💸 Instant UPI payouts</span>
+                    </div>
+                </div>
+
+                <div class="section-cards">
+                    <div class="section-card jukebox-card" onclick="showSection('jukebox')">
+                        <span class="card-num">01</span>
+                        <div class="card-icon">🎵</div>
+                        <h3>Jukebox</h3>
+                        <p>Crowd-powered queue with votes, VIP tips & live reactions</p>
+                        <span class="card-go">Open →</span>
+                    </div>
+
+                    <div class="section-card jam-tile" onclick="showSection('jam')">
+                        <span class="card-num">02</span>
+                        <div class="card-icon">🎸</div>
+                        <h3>JAM</h3>
+                        <p>Play a chord progression — get a beat in your tempo, key &amp; style</p>
+                        <span class="card-go">Jam →</span>
+                    </div>
+
+                    <div class="section-card aidj-card" onclick="showSection('ai-dj')">
+                        <span class="card-num">03</span>
+                        <div class="card-icon">🎧</div>
+                        <h3>AI DJ</h3>
+                        <p>Dual decks, waveforms and auto-crossfade mixing</p>
+                        <span class="card-go">Mix →</span>
+                    </div>
+
+                    <div class="section-card wtpt-card" onclick="showSection('wtpt')">
+                        <span class="card-num">04</span>
+                        <div class="card-icon">🎉</div>
+                        <h3>WTPT</h3>
+                        <p>Where's the party tonight? Events near you</p>
+                        <span class="card-go">Explore →</span>
+                    </div>
+                </div>
+
+                <section class="how-it-works">
+                    <div class="step"><span>1</span><h4>Host scans in</h4><p>Create a party and put the QR code on screen.</p></div>
+                    <div class="step"><span>2</span><h4>Crowd takes over</h4><p>Guests request, vote 🔥, boost ⚡ and react live.</p></div>
+                    <div class="step"><span>3</span><h4>Host gets paid</h4><p>Tips release as songs play, cash out over UPI.</p></div>
+                </section>
+            </div>
+        </div>
+
+        <!-- JUKEBOX SECTION -->
+        <div id="jukebox-section" class="screen jukebox-theme">
+            <div class="container">
+                <button class="btn-back" onclick="backToHome()">← Home</button>
+
+                <div id="jukebox-home" class="sub-screen active">
+                    <h1>🎵 Jukebox</h1>
+                    <p class="tagline">Let the crowd choose the vibe</p>
+
+                    <div class="button-group">
+                        <button class="btn btn-primary" onclick="showJukeboxScreen('create-jukebox')">
+                            🎤 Host a Jukebox
+                        </button>
+                        <button class="btn btn-secondary" onclick="showJukeboxScreen('join-jukebox')">
+                            🎉 Join Jukebox
+                        </button>
+                        <button class="btn btn-tertiary" onclick="showJukeboxScreen('resume-jukebox')">
+                            🔄 Resume Session
+                        </button>
+                    </div>
+                </div>
+
+                <div id="create-jukebox" class="sub-screen">
+                    <button class="btn-back" onclick="showJukeboxScreen('jukebox-home')">← Back</button>
+                    <h2>Host a Jukebox</h2>
+                    <form onsubmit="createJukebox(event)">
+                        <input type="text" id="jukebox-name" placeholder="Party Name" required>
+                        <input type="text" id="host-name" placeholder="Host Name" required>
+                        <input type="password" id="jukebox-password" placeholder="Set Password" required>
+                        <button type="submit" class="btn btn-primary">Create Jukebox</button>
+                    </form>
+                </div>
+
+                <div id="join-jukebox" class="sub-screen">
+                    <button class="btn-back" onclick="showJukeboxScreen('jukebox-home')">← Back</button>
+                    <h2>Join Jukebox</h2>
+                    <form onsubmit="joinJukebox(event)">
+                        <input type="text" id="jukebox-code" placeholder="Enter Code" required autocomplete="off">
+                        <input type="text" id="guest-name-jukebox" placeholder="Your Name" required>
+                        <input type="password" id="jukebox-join-password" placeholder="Enter Password" required>
+                        <button type="submit" class="btn btn-primary">Join</button>
+                    </form>
+                </div>
+
+                <div id="resume-jukebox" class="sub-screen">
+                    <button class="btn-back" onclick="showJukeboxScreen('jukebox-home')">← Back</button>
+                    <h2>Resume Session</h2>
+                    <form onsubmit="resumeJukebox(event)">
+                        <input type="text" id="resume-jukebox-code" placeholder="Session Code" required>
+                        <input type="password" id="resume-jukebox-password" placeholder="Password" required>
+                        <button type="submit" class="btn btn-primary">Resume</button>
+                    </form>
+                </div>
+
+                <div id="host-dashboard" class="sub-screen">
+                    <button class="btn-back" onclick="endJukebox()">← Exit dashboard</button>
+                    <div class="dash-head">
+                        <div>
+                            <span class="hero-kicker">● HOSTING LIVE</span>
+                            <h2 id="host-jukebox-name">Jukebox Dashboard</h2>
+                        </div>
+                        <button class="btn btn-checkout" onclick="showCheckout()">💸 Cash out</button>
+                    </div>
+
+                    <div class="dash-grid">
+                        <div class="share-card">
+                            <img id="jukebox-qr" src="" alt="Scan to join">
+                            <div class="share-meta">
+                                <span class="np-label">Scan to join</span>
+                                <div class="party-code" id="jukebox-code-display"></div>
+                                <code id="jukebox-share-link" class="share-link"></code>
+                                <button class="btn btn-tertiary btn-sm" onclick="copyJoinLink()">📋 Copy invite link</button>
+                            </div>
+                        </div>
+                        <div id="host-now-playing" class="np-slot"></div>
+                    </div>
+
+                    <div class="stats">
+                        <div class="stat-card">
+                            <h3 id="queue-count">0</h3>
+                            <p>In Queue</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3 id="played-count">0</h3>
+                            <p>Played</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3 id="guest-count">0</h3>
+                            <p>Guests</p>
+                        </div>
+                        <div class="stat-card earnings">
+                            <h3 id="host-tips">₹0</h3>
+                            <p>Ready to cash out</p>
+                            <small id="host-escrow" class="muted"></small>
+                        </div>
+                    </div>
+
+                    <div class="jukebox-sections">
+                        <div class="jukebox-queue">
+                            <h3>Up Next</h3>
+                            <div id="host-queue"></div>
+                        </div>
+                        <div class="side-col">
+                            <div class="jukebox-panel leaderboard" id="host-leaderboard"></div>
+                            <div class="jukebox-played">
+                                <h3>Recently Played</h3>
+                                <div id="host-played"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="guest-jukebox" class="sub-screen">
+                    <button class="btn-back" onclick="leaveJukebox()">← Leave</button>
+                    <div class="dash-head">
+                        <div>
+                            <span class="hero-kicker" id="guest-hello">● YOU'RE IN</span>
+                            <h2 id="guest-jukebox-name">Jukebox</h2>
+                        </div>
+                        <button class="btn btn-primary" onclick="showRequestForm()">🎵 Request a song</button>
+                    </div>
+
+                    <div id="guest-now-playing" class="np-slot"></div>
+
+                    <div class="jukebox-sections">
+                        <div class="jukebox-queue">
+                            <h3>Up Next <small class="muted">· vote 🔥 or boost ⚡ your favourites</small></h3>
+                            <div id="guest-queue"></div>
+                        </div>
+                        <div class="side-col">
+                            <div class="jukebox-panel leaderboard" id="guest-leaderboard"></div>
+                            <div class="jukebox-played">
+                                <h3>Recently Played</h3>
+                                <div id="guest-played"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="fab" onclick="showRequestForm()" aria-label="Request a song">＋</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- JAM SECTION -->
+        <div id="jam-section" class="screen jam-theme">
+            <div class="container">
+                <button class="btn-back" onclick="backToHome()">← Home</button>
+
+                <header class="section-hero">
+                    <span class="hero-kicker">● JAM STUDIO</span>
+                    <h1>Play a few chords.<br><span class="grad-text">Get a beat that fits.</span></h1>
+                    <p class="tagline">Record 10–30 seconds of a chord progression on guitar, keys or ukulele. JAM finds the tempo, key, chords and genre, then builds a drum, bass &amp; keys loop for you to jam over.</p>
+                </header>
+
+                <!-- Step 1: capture -->
+                <div class="jam-card jam-capture" id="jam-capture">
+                    <div class="rec-orb-wrap">
+                        <span class="rec-level" id="jam-level"></span>
+                        <button id="jam-rec-btn" class="rec-orb" onclick="Jam.toggleRecording()" aria-label="Record">
+                            <span class="rec-dot"></span>
+                        </button>
+                    </div>
+                    <div class="rec-status">
+                        <h3 id="jam-rec-title">Tap to record</h3>
+                        <p id="jam-rec-sub" class="muted">Play your progression 2–4 times · 10–30 s works best</p>
+                        <div class="rec-timer"><span id="jam-rec-timer">0:00</span><div class="rec-progress"><i id="jam-rec-progress"></i></div></div>
+                    </div>
+                    <canvas id="jam-scope" class="jam-scope" width="900" height="120"></canvas>
+                    <div class="jam-alt">
+                        <label class="btn btn-tertiary btn-sm" for="jam-file">📁 Upload a recording</label>
+                        <input type="file" id="jam-file" accept="audio/*" hidden onchange="Jam.loadFile(this)">
+                        <button class="btn btn-tertiary btn-sm" onclick="Jam.tryDemo()">🎹 No instrument? Try a demo riff</button>
+                    </div>
+                    <ul class="jam-tips">
+                        <li>🎸 Strum steadily — the beat follows your timing</li>
+                        <li>🔁 Repeat the progression so JAM can spot the loop</li>
+                        <li>🔒 Your audio is analysed on this device and never uploaded</li>
+                    </ul>
+                </div>
+
+                <!-- Step 2: analysing -->
+                <div class="jam-card jam-analyzing" id="jam-analyzing" hidden>
+                    <div class="analyze-orb"><div class="eq-bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+                    <h3 id="jam-analyzing-title">Listening…</h3>
+                    <ul class="analyze-steps" id="jam-steps">
+                        <li>Detecting tempo &amp; beat grid</li>
+                        <li>Reading chords &amp; key</li>
+                        <li>Identifying genre &amp; feel</li>
+                        <li>Building your beat</li>
+                    </ul>
+                </div>
+
+                <!-- Step 3: results + beat studio (rendered by jam.js) -->
+                <div id="jam-results" hidden></div>
+            </div>
+        </div>
+
+        <!-- AI DJ SECTION -->
+        <div id="ai-dj-section" class="screen aidj-theme">
+            <div class="container">
+                <button class="btn-back" onclick="backToHome()">← Home</button>
+
+                <header class="section-hero">
+                    <span class="hero-kicker">● AI DJ STUDIO</span>
+                    <h1>Two decks.<br><span class="grad-text">Zero dead air.</span></h1>
+                    <p class="tagline">Load two tracks, pick a transition style and let the AI auto-mix crossfade for you.</p>
+                </header>
+
+                <!-- Mix Presets -->
+                <div class="mix-presets">
+                    <button class="preset-btn active" data-duration="3" onclick="setMixPreset(this, 3)">🔥 Club
+                        Mix</button>
+                    <button class="preset-btn" data-duration="6" onclick="setMixPreset(this, 6)">🎵 Smooth</button>
+                    <button class="preset-btn" data-duration="1" onclick="setMixPreset(this, 1)">⚡ Quick Cut</button>
+                    <button class="preset-btn" data-duration="10" onclick="setMixPreset(this, 10)">🌙 Ambient</button>
+                </div>
+
+                <!-- DJ Decks -->
+                <div class="dj-decks">
+                    <!-- Deck A -->
+                    <div class="deck deck-a" id="deck-a">
+                        <div class="deck-header">
+                            <h3>DECK A</h3>
+                            <span class="bpm-display" id="bpm-a">-- BPM</span>
+                        </div>
+                        <div class="waveform-container" id="waveform-a">
+                            <div class="waveform-placeholder">Upload a track to see waveform</div>
+                        </div>
+                        <div class="track-info" id="deck-a-info">
+                            <span class="track-name">No track loaded</span>
+                            <span class="track-time">0:00 / 0:00</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progress-a"></div>
+                        </div>
+                        <div class="deck-controls">
+                            <button class="play-btn" id="play-a" onclick="togglePlay('a')">▶</button>
+                            <div class="volume-control">
+                                <span>🔊</span>
+                                <input type="range" class="volume-slider" id="volume-a" min="0" max="100" value="100"
+                                    oninput="setVolume('a', this.value)">
+                            </div>
+                            <input type="file" id="deck-a-file" accept="audio/*" onchange="loadTrack('a', this)"
+                                style="display:none">
+                            <label for="deck-a-file" class="upload-btn">📁 Load Track</label>
+                        </div>
+                        <audio id="deck-a-player"></audio>
+                    </div>
+
+                    <!-- Center Mixer -->
+                    <div class="mixer-section">
+                        <div class="vu-meters">
+                            <div class="vu-meter-container">
+                                <span>A</span>
+                                <div class="vu-meter" id="vu-a">
+                                    <div class="vu-fill"></div>
+                                </div>
+                            </div>
+                            <div class="vu-meter-container">
+                                <span>B</span>
+                                <div class="vu-meter" id="vu-b">
+                                    <div class="vu-fill"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="crossfader-container">
+                            <label>CROSSFADER</label>
+                            <div class="crossfader-labels">
+                                <span>A</span>
+                                <span>B</span>
+                            </div>
+                            <input type="range" id="crossfader" min="0" max="100" value="50"
+                                oninput="manualCrossfade(this.value)">
+                        </div>
+
+                        <div class="transition-time">
+                            <label>Transition: <span id="fade-time">3</span>s</label>
+                            <input type="range" id="fade-duration" min="1" max="10" value="3"
+                                oninput="updateFadeTime(this.value)">
+                        </div>
+
+                        <button class="automix-btn" onclick="aiAutoMix()" id="automix-btn">
+                            🤖 AI AUTO MIX
+                        </button>
+
+                        <div class="mix-effects">
+                            <button class="effect-btn" onclick="toggleEffect('lowpass')" id="effect-lowpass">🔉 Low
+                                Pass</button>
+                            <button class="effect-btn" onclick="toggleEffect('echo')" id="effect-echo">🌀 Echo</button>
+                        </div>
+                    </div>
+
+                    <!-- Deck B -->
+                    <div class="deck deck-b" id="deck-b">
+                        <div class="deck-header">
+                            <h3>DECK B</h3>
+                            <span class="bpm-display" id="bpm-b">-- BPM</span>
+                        </div>
+                        <div class="waveform-container" id="waveform-b">
+                            <div class="waveform-placeholder">Upload a track to see waveform</div>
+                        </div>
+                        <div class="track-info" id="deck-b-info">
+                            <span class="track-name">No track loaded</span>
+                            <span class="track-time">0:00 / 0:00</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progress-b"></div>
+                        </div>
+                        <div class="deck-controls">
+                            <button class="play-btn" id="play-b" onclick="togglePlay('b')">▶</button>
+                            <div class="volume-control">
+                                <span>🔊</span>
+                                <input type="range" class="volume-slider" id="volume-b" min="0" max="100" value="100"
+                                    oninput="setVolume('b', this.value)">
+                            </div>
+                            <input type="file" id="deck-b-file" accept="audio/*" onchange="loadTrack('b', this)"
+                                style="display:none">
+                            <label for="deck-b-file" class="upload-btn">📁 Load Track</label>
+                        </div>
+                        <audio id="deck-b-player"></audio>
+                    </div>
+                </div>
+
+                <!-- Playlist Queue -->
+                <div class="playlist-section">
+                    <div class="playlist-header">
+                        <h4>📋 Playlist Queue</h4>
+                        <div class="playlist-controls">
+                            <input type="file" id="add-to-queue" accept="audio/*" multiple onchange="addToQueue(this)"
+                                style="display:none">
+                            <label for="add-to-queue" class="add-queue-btn">+ Add Tracks</label>
+                            <button class="clear-queue-btn" onclick="clearPlaylist()">🗑️ Clear</button>
+                        </div>
+                    </div>
+                    <div id="playlist-items" class="playlist-items">
+                        <div class="playlist-empty">No tracks in queue. Add tracks to enable continuous play!</div>
+                    </div>
+                    <div class="autoplay-toggle">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="autoplay-toggle" onchange="toggleAutoplay()">
+                            <span class="toggle-slider"></span>
+                        </label>
+                        <span>Auto-play next track</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- WTPT (Where's the Party Tonight) Section -->
+        <div id="wtpt-section" class="screen wtpt-theme">
+            <div class="container">
+                <button class="btn-back" onclick="backToHome()">← Back to Home</button>
+
+                <div class="wtpt-header">
+                    <h1>🎉 Where's the Party Tonight</h1>
+                    <p class="tagline">Find the best music events in your city</p>
+                </div>
+
+                <!-- City & Filters -->
+                <div class="wtpt-filters">
+                    <select id="wtpt-city" onchange="loadWTPTEvents()">
+                        <option value="mumbai">Mumbai</option>
+                        <option value="delhi">Delhi NCR</option>
+                        <option value="bangalore">Bangalore</option>
+                        <option value="pune">Pune</option>
+                        <option value="goa">Goa</option>
+                        <option value="hyderabad">Hyderabad</option>
+                        <option value="chennai">Chennai</option>
+                        <option value="kolkata">Kolkata</option>
+                    </select>
+                </div>
+
+                <!-- Category Tabs -->
+                <div class="wtpt-categories">
+                    <button class="category-tab active" onclick="filterWTPTCategory('all')">All Events</button>
+                    <button class="category-tab" onclick="filterWTPTCategory('dj_night')">🎧 DJ Night</button>
+                    <button class="category-tab" onclick="filterWTPTCategory('karaoke')">🎤 Karaoke</button>
+                    <button class="category-tab" onclick="filterWTPTCategory('live_show')">🎸 Live Show</button>
+                    <button class="category-tab" onclick="filterWTPTCategory('concert')">🎵 Concerts</button>
+                    <button class="category-tab jukebob-exclusive" onclick="filterWTPTCategory('exclusive')">⭐ JukeBob
+                        Xclusive</button>
+                </div>
+
+                <!-- View Tabs -->
+                <div class="wtpt-view-tabs">
+                    <button class="view-tab active" onclick="showWTPTView('events')">🎉 Events</button>
+                    <button class="view-tab" onclick="showWTPTView('bookings')">🎟️ My Bookings</button>
+                </div>
+
+                <!-- Events View -->
+                <div id="wtpt-events-view" class="wtpt-view active">
+                    <div id="wtpt-events-grid" class="events-grid">
+                        <div class="loading-events">
+                            <div class="spinner"></div>
+                            <p>Loading events...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- My Bookings View -->
+                <div id="wtpt-bookings-view" class="wtpt-view">
+                    <!-- Quick Add Options -->
+                    <div class="booking-add-section">
+                        <h3 style="margin-bottom: 15px; color: #fff;">📝 Add Your Booking</h3>
+
+                        <!-- Upload Option -->
+                        <div class="booking-upload-zone"
+                            onclick="document.getElementById('booking-file-input').click()">
+                            <div class="upload-icon">📤</div>
+                            <p class="upload-text">Upload ticket PDF or screenshot</p>
+                            <p class="upload-hint">Auto-fill booking details from your confirmation</p>
+                            <input type="file" id="booking-file-input" accept=".pdf,.png,.jpg,.jpeg,image/*"
+                                onchange="handleBookingUpload(this)" style="display: none;">
+                        </div>
+
+                        <!-- Or Manual Entry -->
+                        <div class="booking-add-divider">
+                            <span>OR</span>
+                        </div>
+
+                        <button class="btn btn-primary booking-manual-btn" onclick="openManualBookingModal()">
+                            ✍️ Enter Booking Manually
+                        </button>
+                    </div>
+
+                    <!-- Bookings List -->
+                    <h3 style="margin: 25px 0 15px; color: #fff;">🎟️ My Bookings</h3>
+                    <div id="my-bookings-list" class="bookings-list">
+                        <div class="no-bookings">
+                            <p>No bookings yet! Find an event and book your tickets.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Disclaimer Note -->
+                <div class="wtpt-disclaimer">
+                    <p>🎫 JukeBob doesn't earn any commissions from ticket sales on our platform.</p>
+                    <p>🕐 All times are local to the venue time zone.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- TRACK SESSION Section -->
+        <div id="tracker-section" class="screen tracker-theme">
+            <div class="container">
+                <button class="btn-back" onclick="backToHome()">← Back to Home</button>
+
+                <div class="tracker-header">
+                    <h1>📚 Track Session</h1>
+                    <p class="tagline">Upload PDF or images to create study trackers automatically</p>
+                </div>
+
+                <!-- Upload Zone -->
+                <div class="upload-zone" id="upload-zone"
+                    onclick="document.getElementById('tracker-file-input').click()">
+                    <div class="upload-icon">📤</div>
+                    <p class="upload-text">Click to upload or drag & drop</p>
+                    <p class="upload-hint">Supports PDF, PNG, JPG, JPEG files</p>
+                    <input type="file" id="tracker-file-input" class="upload-input"
+                        accept=".pdf,.png,.jpg,.jpeg,image/*" onchange="handleTrackerUpload(this)">
+                </div>
+
+                <!-- Processing Indicator -->
+                <div id="tracker-processing" class="processing-indicator" style="display: none;">
+                    <div class="spinner"></div>
+                    <p>🤖 AI is parsing your document...</p>
+                </div>
+
+                <!-- Trackers Grid -->
+                <div id="trackers-container">
+                    <h2 style="margin-bottom: 20px;">📋 My Trackers</h2>
+                    <div id="trackers-grid" class="trackers-grid">
+                        <div class="no-trackers">
+                            <p>No trackers yet! Upload a PDF or image to get started.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- WTPT Booking Modal -->
+        <div id="wtpt-booking-modal" class="modal">
+            <div class="modal-content wtpt-modal">
+                <span class="close" onclick="closeWTPTBookingModal()">&times;</span>
+                <h2>🎟️ Record Your Booking</h2>
+                <p class="modal-subtitle">After booking on the platform, enter your details to track it here</p>
+
+                <form onsubmit="submitWTPTBooking(event)">
+                    <input type="hidden" id="wtpt-event-id">
+                    <input type="hidden" id="wtpt-event-title">
+                    <input type="hidden" id="wtpt-event-platform">
+                    <input type="hidden" id="wtpt-event-venue">
+                    <input type="hidden" id="wtpt-event-date">
+
+                    <div class="booking-event-info" id="booking-event-info"></div>
+
+                    <input type="text" id="wtpt-booking-id" placeholder="Platform Booking/Confirmation ID" required>
+                    <input type="text" id="wtpt-user-name" placeholder="Your Full Name" required>
+                    <input type="email" id="wtpt-user-email" placeholder="Email Address" required>
+                    <input type="tel" id="wtpt-user-phone" placeholder="Phone Number" required>
+                    <input type="number" id="wtpt-tickets" placeholder="Number of Tickets" min="1" value="1" required>
+                    <input type="number" id="wtpt-amount" placeholder="Total Amount Paid (₹)" min="0" required>
+
+                    <button type="submit" class="btn btn-primary">Save Booking</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Request Modal -->
+        <div id="request-modal" class="modal">
+            <div class="modal-content jukebox-modal">
+                <span class="close" onclick="closeRequestForm()">&times;</span>
+                <h2>Request a Song</h2>
+                <form onsubmit="submitSongRequest(event)">
+                    <input type="text" id="song-name" placeholder="Song Name" required>
+                    <input type="text" id="song-artist" placeholder="Artist" required>
+                    <label class="field-label">Add a tip (optional)</label>
+                    <div class="chip-row">
+                        <button type="button" class="chip" onclick="setTip(0)">No tip</button>
+                        <button type="button" class="chip" onclick="setTip(5)">₹5</button>
+                        <button type="button" class="chip vip" onclick="setTip(10)">₹10 👑</button>
+                        <button type="button" class="chip vip" onclick="setTip(25)">₹25 👑</button>
+                        <button type="button" class="chip vip" onclick="setTip(50)">₹50 👑</button>
+                    </div>
+                    <input type="number" id="tip-amount" placeholder="Custom tip (₹)" min="0" step="1" oninput="updateTipPreview()">
+                    <div id="tip-lane-preview" class="tip-lane-preview crowd">🔥 Crowd lane — votes decide the order</div>
+                    <p class="fine-print">Tips are held until your song plays — skipped songs are refunded.</p>
+                    <button type="submit" class="btn btn-primary">Drop it in the queue</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Boost Modal -->
+        <div id="boost-modal" class="modal">
+            <div class="modal-content jukebox-modal">
+                <span class="close" onclick="closeBoost()">&times;</span>
+                <h2>⚡ Boost a song</h2>
+                <p class="boost-song" id="boost-song-name"></p>
+                <form onsubmit="submitBoost(event)">
+                    <input type="hidden" id="boost-request-id">
+                    <div class="chip-row">
+                        <button type="button" class="chip" onclick="setBoostAmount(5)">₹5</button>
+                        <button type="button" class="chip" onclick="setBoostAmount(10)">₹10</button>
+                        <button type="button" class="chip" onclick="setBoostAmount(25)">₹25</button>
+                        <button type="button" class="chip" onclick="setBoostAmount(50)">₹50</button>
+                    </div>
+                    <input type="number" id="boost-amount" min="1" step="1" required placeholder="Amount (₹)">
+                    <p class="fine-print" id="boost-hint"></p>
+                    <button type="submit" class="btn btn-primary">Boost it</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Checkout Modal -->
+        <div id="checkout-modal" class="modal">
+            <div class="modal-content">
+                <span class="close" onclick="closeCheckout()">&times;</span>
+                <h2>💸 Cash out tips</h2>
+                <div id="checkout-info"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/app.js"></script>
+    <script src="/jam.js"></script>
+</body>
+
+</html>

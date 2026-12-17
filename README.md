@@ -72,20 +72,51 @@ Copy `.env.example` to `.env` and adjust as needed. In particular, set a strong
 
 ### Running the Application
 
-```bash
-# Start the backend server
-cd backend
-python -m uvicorn main:app --reload --host 0.0.0.0 --port 5000
+One server on port 8080 serves the website, the app and the API:
 
-# In a new terminal, serve the frontend (optional)
-cd frontend
-python -m http.server 8080
+```bash
+cd backend
+python -m uvicorn main:app --reload --host 0.0.0.0 --port 8080
 ```
 
 ### Access Points
 
-| Service | URL |
-|---------|-----|
+| Page | URL |
+|------|-----|
+| 🌐 **Website** (graffiti home, FAQ, about, legal) | http://localhost:8080/ |
+| 📱 **App** (sign up, home, Jukebox, JAM, AI DJ, WTPT) | http://localhost:8080/app.html |
+| 🔌 **Platform API** | http://localhost:8080/api/v1/config |
+| 📚 **API Docs (Swagger)** | http://localhost:8080/docs |
+
+On a phone on the same Wi-Fi, open `http://<your-computer-ip>:8080/`. On iPhone, Share → Add to Home Screen installs the app.
+
+### Turning features on
+
+Everything runs without keys. Each key in `.env` switches on one feature (see `.env.example`):
+
+| Feature | Keys | Without them |
+|---------|------|--------------|
+| Google sign-in | `GOOGLE_CLIENT_ID` | Email + password sign-up only |
+| YouTube Music search and liked songs | `YOUTUBE_API_KEY` (+ the same Google client for liked songs) | Song search says it isn't set up |
+| Spotify search | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | YouTube only |
+| AI song recognition (audio fingerprint) | `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET`, or `AUDD_API_TOKEN` | The host confirms each song at 30 s |
+| Admin portal | `ADMIN_EMAILS` | No one sees the admin menu |
+| Join links and QR codes | `PUBLIC_BASE_URL` | Uses the address in the browser |
+
+Payments, payouts and ticket booking stay off until a payment gateway is connected.
+
+### Hosting the frontend separately (e.g. Cloudflare Pages)
+
+`frontend/` is static. Deploy it anywhere and set `window.JUKEBOB_API` in `frontend/config.js` to the backend's URL. The backend (FastAPI + WebSockets) needs its own host, and `ALLOWED_ORIGINS` must include the frontend's origin.
+
+### Tests
+
+```bash
+cd backend
+python -m pytest test_platform.py -q
+```
+
+---------|-----|
 | 🖥️ **Frontend** | http://localhost:8080 |
 | 🔌 **Backend API** | http://localhost:5000 |
 | 📚 **API Docs (Swagger)** | http://localhost:5000/docs |

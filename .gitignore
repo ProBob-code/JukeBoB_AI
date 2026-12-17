@@ -59,3 +59,9 @@ temp/
 
 # Runtime party state written by the backend
 backend/data/state.json
+# Accounts, wallets and parties written by the platform API
+backend/data/platform.json
+backend/data/*.tmp
+
+# Image hand-off from Claude Design (copied into frontend/_blob/)
+JukeBoB-blob-images/
