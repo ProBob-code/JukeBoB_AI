@@ -69,3 +69,5 @@ JukeBoB-blob-images/
 # Cloudflare wrangler local state
 .wrangler/
 node_modules/
+.dev.vars
+.dev.vars.*

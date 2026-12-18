@@ -1,12 +1,32 @@
-// Cloudflare Workers: serves the website and web app in frontend/ as static files.
-// The API (backend/, FastAPI) does not run here. Host it on its own and put its address
-// in frontend/config.js (window.JUKEBOB_API).
+// Cloudflare Workers: one Worker for the whole of JukeBoB.
+// - frontend/ is served as static files (the website and the web app).
+// - /api/* and /ws/* run worker/index.js: accounts, coins, parties, search, recognition.
+// - D1 database "jukebob" keeps accounts, wallets, holds and parties.
+// - One PartyRoom Durable Object per party runs the live room (WebSockets).
+// Keys (GOOGLE_CLIENT_ID, YOUTUBE_API_KEY, ...) go in the dashboard: Settings > Variables and secrets.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "jukebob-ai",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./frontend",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/ws/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "jukebob", "database_id": "e06a1fb5-cde7-453e-aaf9-e308276e6e40" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "PARTY", "class_name": "PartyRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PartyRoom"] }],
+  // keep the keys you add in the dashboard when a new version deploys
+  "keep_vars": true,
+  "vars": {
+    "YOUTUBE_REGION": "IN",
+    "SPOTIFY_MARKET": "IN"
+  },
+  "observability": { "enabled": true }
 }

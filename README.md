@@ -72,12 +72,19 @@ Copy `.env.example` to `.env` and adjust as needed. In particular, set a strong
 
 ### Running the Application
 
-One server on port 8080 serves the website, the app and the API:
+JukeBoB runs on Cloudflare: one Worker serves the website, the app and the API
+(`wrangler.jsonc`, code in `worker/`). Accounts, coins and parties live in the D1 database
+`jukebob`; each live party is a `PartyRoom` Durable Object. Every merge to `main` deploys
+through Workers Builds.
+
+Run the same thing on your computer (a local database and party rooms, nothing touches the live site):
 
 ```bash
-cd backend
-python -m uvicorn main:app --reload --host 0.0.0.0 --port 8080
+npx wrangler dev --port 8080
 ```
+
+The older Python server in `backend/` serves the same API and can still be run with
+`cd backend && python -m uvicorn main:app --reload --port 8080`, but it is not what the live site uses.
 
 ### Access Points
 
@@ -92,11 +99,11 @@ On a phone on the same Wi-Fi, open `http://<your-computer-ip>:8080/`. On iPhone,
 
 ### Turning features on
 
-Everything runs without keys. Each key in `.env` switches on one feature (see `.env.example`):
+Everything runs without keys. Each key switches on one feature. On Cloudflare, add them in the Worker's **Settings → Variables and secrets** (keep the client secrets as secrets); locally, put them in `.dev.vars`:
 
 | Feature | Keys | Without them |
 |---------|------|--------------|
-| Google sign-in | `GOOGLE_CLIENT_ID` | Email + password sign-up only |
+| Google sign-in | `GOOGLE_CLIENT_ID` | Party Pass sign-up only |
 | YouTube Music search and liked songs | `YOUTUBE_API_KEY` (+ the same Google client for liked songs) | Song search says it isn't set up |
 | Spotify search | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | YouTube only |
 | AI song recognition (audio fingerprint) | `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET`, or `AUDD_API_TOKEN` | The host confirms each song at 30 s |
@@ -105,15 +112,13 @@ Everything runs without keys. Each key in `.env` switches on one feature (see `.
 
 Payments, payouts and ticket booking stay off until a payment gateway is connected.
 
-### Hosting the frontend separately (e.g. Cloudflare Pages)
-
-`frontend/` is static. Deploy it anywhere and set `window.JUKEBOB_API` in `frontend/config.js` to the backend's URL. The backend (FastAPI + WebSockets) needs its own host, and `ALLOWED_ORIGINS` must include the frontend's origin.
-
 ### Tests
 
+The API tests run against a local Worker with an empty database (see the top of the file for the exact command):
+
 ```bash
-cd backend
-python -m pytest test_platform.py -q
+npx wrangler dev --port 8787 --local --persist-to .wrangler/test-state --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var ADMIN_EMAILS:staff@gmail.test
+node --test --test-concurrency=1 worker/test/api.test.mjs
 ```
 
 ---------|-----|
