@@ -1,18 +1,24 @@
 // JukeBoB on Cloudflare Workers: the website (frontend/, static files) and the API in one Worker.
 //
-//   /api/v1/...      accounts, wallets, parties, song search and recognition (this file)
+//   /api/v1/...      accounts, wallets, parties, song search and "name that song" (this file)
 //   /ws/v1/party/X   the live party room, one PartyRoom Durable Object per party (party.js)
+//   SongPrint        what each song sounds like, learned at parties (prints.js)
+//   the corpus       registering songs and the admin's review (corpus.js, docs/CORPUS.md)
 //   anything else    the static site
 //
 // Keys are Worker variables or secrets (dashboard > Settings > Variables and secrets); a feature
 // whose keys are missing reports itself as off in GET /api/v1/config instead of failing.
 import {
   ensureSchema, getParty, getUser, issueToken, newUserId, newUserStmts, now, publicParty, publicUser,
-  sha256Hex, staffEmails, userForToken,
+  sha256Hex, userForToken,
 } from './db.js';
-import { ApiError, musicSearch, recognize, recognizer, searchOn } from './music.js';
+import { ApiError, musicSearch, searchOn } from './music.js';
+import { nameThatSong } from './prints.js';
+import { clearPrint, corpusSongs, isStaff, mySongs, overview, registerSong, review, songPrint, submissions } from './corpus.js';
+import { fromB64 } from '../frontend/fingerprint.js';
 
 export { PartyRoom } from './party.js';
+export { SongPrint } from './prints.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -116,7 +122,7 @@ route('GET', '/api/v1/config', (env) => {
   const s = searchOn(env);
   return {
     google_client_id: String(env.GOOGLE_CLIENT_ID || '').trim(), youtube: s.youtube, spotify: s.spotify,
-    recognition: recognizer(env), payments: false, public_url: String(env.PUBLIC_BASE_URL || '').trim(),
+    recognition: 'jukebob', payments: false, public_url: String(env.PUBLIC_BASE_URL || '').trim(),
   };
 });
 
@@ -211,9 +217,14 @@ route('POST', '/api/v1/wallet/topup', async (env, request) => {
 
 route('GET', '/api/v1/music/search', (env, request, url) => musicSearch(env, url));
 
+// JukeBoB's own song recognition: the phone sends codes from 15-20 s of the room (never audio).
 route('POST', '/api/v1/recognize', async (env, request) => {
   await needUser(env, request);
-  return recognize(env, request);
+  let codes;
+  try { codes = fromB64(str((await body(request)).h)); } catch (e) { throw new ApiError(422, 'Send the codes as h.'); }
+  if (codes.length > 30000) throw new ApiError(413, 'Clip too long.');
+  const t0 = Date.now();
+  return { match: await nameThatSong(env, codes), took: Math.round((Date.now() - t0) / 10) / 100 };
 });
 
 route('POST', '/api/v1/parties', async (env, request) => {
@@ -255,9 +266,29 @@ route('POST', '/api/v1/parties/([A-Za-z0-9]{1,12})/end', async (env, request, ur
   return { ok: true };
 });
 
-route('GET', '/api/v1/admin/overview', async (env, request) => {
+// ---------------------------------------------------------------- the song corpus
+// Anyone signed in registers a song (JukeBoB looks its details up itself); an admin checks it.
+route('POST', '/api/v1/songs/register', async (env, request) => registerSong(env, await needUser(env, request), await body(request)));
+route('GET', '/api/v1/me/songs', async (env, request) => mySongs(env, await needUser(env, request)));
+
+async function needStaff(env, request) {
   const u = await needUser(env, request);
-  if (!u.email || !staffEmails(env).includes(u.email)) throw new ApiError(403, 'Staff only.');
+  if (!isStaff(env, u)) throw new ApiError(403, 'Staff only.');
+  return u;
+}
+const SID = '(yt:[\\w-]{11})';
+route('GET', '/api/v1/admin/corpus', async (env, request) => { await needStaff(env, request); return overview(env); });
+route('GET', '/api/v1/admin/submissions', async (env, request, url) => { await needStaff(env, request); return submissions(env, url); });
+route('POST', '/api/v1/admin/submissions/([0-9]{1,12})', async (env, request, url, m) => review(env, await needStaff(env, request), +m[1], await body(request)));
+route('GET', '/api/v1/admin/songs', async (env, request, url) => { await needStaff(env, request); return corpusSongs(env, url); });
+route('GET', '/api/v1/admin/songs/' + SID, async (env, request, url, m) => { await needStaff(env, request); return songPrint(env, m[1]); });
+route('DELETE', '/api/v1/admin/songs/' + SID + '/print', async (env, request, url, m) => {
+  const u = await needStaff(env, request);
+  return clearPrint(env, u, m[1], str(url.searchParams.get('reason')).slice(0, 300));
+});
+
+route('GET', '/api/v1/admin/overview', async (env, request) => {
+  await needStaff(env, request);
   const db = env.DB;
   const [live, users, held] = await Promise.all([
     db.prepare('SELECT * FROM parties WHERE ended = 0 AND host_online = 1').all(),

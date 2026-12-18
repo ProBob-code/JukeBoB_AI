@@ -35,6 +35,36 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS key_fails (ip TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS key_fails_ip ON key_fails (ip, t)`,
   `CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, data TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, city TEXT NOT NULL DEFAULT '', event_datetime TEXT NOT NULL DEFAULT '')`,
+  // JukeBoB's song catalogue, filled only by JukeBoB's own look-ups on YouTube and Spotify
+  // (music.js). status: listed (seen in a search), pending (someone registered it and an admin
+  // has to check it), registered (an admin checked the details) or rejected. known is 1 once an
+  // admin approved a fingerprint for it (prints.js); fp_index holds 1 code in 8 of each known
+  // song, enough to find candidates for "name that song".
+  `CREATE TABLE IF NOT EXISTS songs (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT '', dur INTEGER NOT NULL DEFAULT 0,
+    yt TEXT NOT NULL DEFAULT '', sp TEXT NOT NULL DEFAULT '', thumb TEXT NOT NULL DEFAULT '',
+    known INTEGER NOT NULL DEFAULT 0, hosts INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'listed', asks INTEGER NOT NULL DEFAULT 0, reg_by TEXT, reg_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS songs_status ON songs (status, known, asks)`,
+  // The corpus queue (corpus.js): kind song (someone registered a song's details) or print (a
+  // fingerprint learned at parties, waiting for an admin). One pending row per song and kind.
+  `CREATE TABLE IF NOT EXISTS submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, sid TEXT NOT NULL, uid TEXT NOT NULL, role TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', verdict TEXT NOT NULL DEFAULT 'check', checks TEXT NOT NULL DEFAULT '{}',
+    note TEXT NOT NULL DEFAULT '', asks INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, updated INTEGER NOT NULL,
+    reviewed_by TEXT, reviewed_at INTEGER, reason TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS submissions_queue ON submissions (status, kind, id)`,
+  `CREATE INDEX IF NOT EXISTS submissions_sid ON submissions (sid, kind, status)`,
+  `CREATE INDEX IF NOT EXISTS submissions_uid ON submissions (uid, id)`,
+  // who asked for which song (one row per person and song), for "my songs" and the daily limit
+  `CREATE TABLE IF NOT EXISTS song_asks (sid TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (sid, uid))`,
+  `CREATE INDEX IF NOT EXISTS song_asks_uid ON song_asks (uid, at)`,
+  // every admin decision, and every print approved automatically
+  `CREATE TABLE IF NOT EXISTS corpus_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, uid TEXT NOT NULL, action TEXT NOT NULL, sid TEXT NOT NULL DEFAULT '', sub INTEGER, note TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS song_alias (alias TEXT PRIMARY KEY, id TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS fp_index (h INTEGER NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS fp_index_h ON fp_index (h)`,
+  `CREATE INDEX IF NOT EXISTS fp_index_sid ON fp_index (sid)`,
 ];
 
 let ready = null;
@@ -170,7 +200,7 @@ export async function releaseHold(db, uid, hkey, amt, label) {
  * host earns the same split. One transaction; last_use_free carries the free part between
  * the statements (every SET in one UPDATE sees the old row, so MIN(free, amt) is exact).
  */
-export async function chargeHold(db, guestId, hostId, hkey, amt, song) {
+export async function chargeHold(db, guestId, hostId, hkey, amt, song, how = 'AI heard 30 s') {
   const held = await holdOf(db, guestId, hkey);
   amt = Math.min(amt, held);
   if (!amt) return false;
@@ -181,7 +211,7 @@ export async function chargeHold(db, guestId, hostId, hkey, amt, song) {
     db.prepare('DELETE FROM holds WHERE uid = ? AND hkey = ? AND amt <= ?').bind(guestId, hkey, amt),
     db.prepare(`INSERT INTO ledger (uid, t, text, amt, kind)
                 SELECT id, ?2, ?3, '−' || last_use_free || ' free' || CASE WHEN CAST(?4 AS INTEGER) - last_use_free > 0 THEN ' −' || (CAST(?4 AS INTEGER) - last_use_free) || ' paid' ELSE '' END, 'spent'
-                FROM users WHERE id = ?1`).bind(guestId, now(), 'Played: ' + song + ' · AI heard 30 s', amt),
+                FROM users WHERE id = ?1`).bind(guestId, now(), 'Played: ' + song + ' · ' + how, amt),
     db.prepare(`UPDATE users SET cred_free = cred_free + (SELECT last_use_free FROM users WHERE id = ?2),
                 earn_free = earn_free + (SELECT last_use_free FROM users WHERE id = ?2),
                 earn_paid = earn_paid + (CAST(?3 AS INTEGER) - (SELECT last_use_free FROM users WHERE id = ?2)) WHERE id = ?1`).bind(hostId, guestId, amt),

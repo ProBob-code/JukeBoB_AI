@@ -8,8 +8,25 @@
 //
 // Sockets use the hibernation API, so an idle party costs nothing; each socket carries
 // { uid, who, host } as its attachment and the party state is kept in storage.
+//
+// Hearing the room. Every new song the host starts is a "play" (the host state's now.started),
+// and the room looks the song up in JukeBoB's own catalogue (music.js resolveSong: JukeBoB
+// finds and checks the YouTube link itself). While listening is on, the host's phone sends
+// codes every 10 s ({t:'hear'}); the room lines them up against the songs JukeBoB knows that
+// could be playing (this one and the queue) and answers {t:'heard'}. When the play ends, its
+// codes go to that song's SongPrint so the song can learn (prints.js): an admin approves a new
+// song's print, unless a JukeBoB staff member hosted the party.
+//
+// Charging. A bid is charged only for the song it was made on, and only when the room saw
+// that song play: if JukeBoB knows the song, it must have heard 30 seconds of it; if not
+// (yet), the host must have marked it as playing for 30 seconds by the server's clock.
 import { DurableObject } from 'cloudflare:workers';
-import { getParty, getUser, ledgerStmt, now, placeHold, publicParty, releaseHold, chargeHold, trimLedgerStmt, walletOf } from './db.js';
+import { getParty, getUser, ledgerStmt, now, placeHold, publicParty, releaseHold, chargeHold, staffEmails, trimLedgerStmt, walletOf } from './db.js';
+import { confirmed, fromB64, index, lineUp, match, recognised } from '../frontend/fingerprint.js';
+import { knownId, resolveSong } from './music.js';
+
+// a song's last codes may arrive this long after the next song started (FP_GRACE_MS in tests)
+const grace = (env) => Number(env.FP_GRACE_MS || 15000);
 
 const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch (e) { /* closed */ } };
 
@@ -19,6 +36,13 @@ function holdKey(code, rnd) {
 }
 
 export class PartyRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS take (play TEXT NOT NULL, t0 REAL NOT NULL, codes BLOB NOT NULL)');
+    });
+  }
+
   hostSockets() { return this.ctx.getWebSockets('host'); }
   guestSockets() { return this.ctx.getWebSockets('guest'); }
 
@@ -94,8 +118,11 @@ export class PartyRoom extends DurableObject {
         if (m.t === 'state' && m.s && typeof m.s === 'object' && !Array.isArray(m.s)) {
           await this.ctx.storage.put('state', m.s);
           for (const g of this.guestSockets()) send(g, { t: 'state', s: m.s });
+          await this.followPlay(p, ws, m.s);
+        } else if (m.t === 'hear') {
+          await this.hear(p, ws, m);
         } else if (m.t === 'release' || m.t === 'charge') {
-          await this.hostCoins(p, m);
+          await this.hostCoins(p, ws, m);
         }
       } else if (m.t === 'act') {
         await this.guestAct(p, ws, me, m);
@@ -116,8 +143,10 @@ export class PartyRoom extends DurableObject {
     if (name === 'bid') {
       const amt = parseInt(a.amt === undefined ? 0 : a.amt, 10);
       if (!Number.isFinite(amt)) return;
-      const ok = await placeHold(db, me.uid, holdKey(p.code, a.round), amt);
+      const key = holdKey(p.code, a.round);
+      const ok = await placeHold(db, me.uid, key, amt);
       if (!ok) { send(ws, { t: 'error', msg: 'Not enough coins for that bid.' }); return; }
+      await this.ctx.storage.put('bid:' + key + ':' + me.uid, String(a.sid || '').slice(0, 40));
       await db.batch([ledgerStmt(db, me.uid, 'Bid at ' + p.title + ' · held, not spent', amt + ' on hold', 'hold'), trimLedgerStmt(db, me.uid)]);
       await this.pushWallet(me.uid);
     } else if (name === 'refill') {
@@ -127,7 +156,7 @@ export class PartyRoom extends DurableObject {
     for (const h of hosts) send(h, { t: 'act', name, a });
   }
 
-  async hostCoins(p, m) {
+  async hostCoins(p, ws, m) {
     const db = this.env.DB;
     const row = await db.prepare('SELECT uid FROM party_members WHERE code = ? AND handle = ?').bind(p.code, String(m.who || '')).first();
     if (!row) return;
@@ -136,8 +165,152 @@ export class PartyRoom extends DurableObject {
     const song = String(m.song || '').slice(0, 80);
     const key = holdKey(p.code, m.round);
     if (m.t === 'release') await releaseHold(db, row.uid, key, amt, song || p.title);
-    else if (!(await chargeHold(db, row.uid, p.host, key, amt, song))) return;
+    else {
+      const sid = String(m.sid || '');
+      const bidOn = await this.ctx.storage.get('bid:' + key + ':' + row.uid);
+      const v = bidOn && bidOn !== sid ? { ok: false, why: 'That bid was for a different song, so it was not charged.' } : await this.playOk(sid);
+      if (!v.ok) { send(ws, { t: 'error', msg: v.why }); return; }
+      if (!(await chargeHold(db, row.uid, p.host, key, amt, song, v.how))) return;
+      await this.ctx.storage.delete('bid:' + key + ':' + row.uid);
+    }
     await this.pushWallet(row.uid);
+  }
+
+  // ---------------------------------------------------------------- hearing the room
+  async claims() {
+    if (!this._claims) this._claims = (await this.ctx.storage.get('claims')) || [];
+    return this._claims;
+  }
+
+  async saveClaims() { await this.ctx.storage.put('claims', this._claims || []); }
+
+  /** The host's state names the song that's on. A new now.started is a new play. */
+  async followPlay(p, ws, s) {
+    const n = s.now && typeof s.now === 'object' ? s.now : null;
+    const play = n && n.started ? String(n.started).slice(0, 24) : '';
+    if (this._cur === undefined) this._cur = (await this.ctx.storage.get('cur')) || '';
+    if (play === this._cur) return;
+    const prevPlay = this._cur;
+    this._cur = play;
+    await this.ctx.storage.put('cur', play);
+    const cl = await this.claims();
+    const prev = cl.find((c) => c.play === prevPlay && !c.end);
+    if (prev) prev.end = Date.now();
+    let c = null;
+    if (play) {
+      c = { play, psid: n && typeof n.sid === 'string' ? n.sid.slice(0, 40) : '', csid: '', at: Date.now(), end: 0, known: false, confirmed: false, other: '', done: false };
+      cl.unshift(c);
+    }
+    await this.finishOld(p, cl.slice(12));
+    cl.length = Math.min(cl.length, 12);
+    await this.saveClaims();
+    await this.finishOld(p, cl);
+    if (c && c.psid) {
+      const song = await resolveSong(this.env, c.psid);
+      if (song) { c.csid = song.id; c.known = !!song.known; await this.saveClaims(); }
+      send(ws, { t: 'song', play, sid: c.psid, known: c.known, checked: !!song });
+    }
+  }
+
+  /** The host's phone heard the room: codes for one stretch of the current play. */
+  async hear(p, ws, m) {
+    const cl = await this.claims();
+    const c = cl.find((x) => x.play === String(m.play || ''));
+    if (!c || c.done || (c.end && Date.now() - c.end > grace(this.env))) return;
+    let codes;
+    try { codes = fromB64(String(m.h || '')); } catch (e) { return; }
+    const t0 = Number(m.t0), t1 = Number(m.t1);
+    if (codes.length < 2 || codes.length > 40000 || !(t1 > t0) || t1 - t0 > 20 || t0 < 0) return;
+    if (c.csid) this.ctx.storage.sql.exec('INSERT INTO take (play, t0, codes) VALUES (?, ?, ?)', c.play, t0, codes.buffer);
+    const hits = (await this.ctx.storage.get('hits:' + c.play)) || {};
+    let mine = null, other = null;
+    for (const k of await this.candidates(c)) {
+      const keys = await this.keysFor(k.csid);
+      if (!keys) continue;
+      const r = match(codes, keys);
+      (hits[k.csid] = hits[k.csid] || []).push({ score: r.score, offset: r.offset, piles: r.piles, t0, t1 });
+      if (hits[k.csid].length > 40) hits[k.csid].shift();
+      const L = lineUp(hits[k.csid]);
+      if (k.csid === c.csid) mine = L;
+      else if (recognised(L) && (!other || L.score > other.L.score)) other = { psid: k.psid, L };
+    }
+    await this.ctx.storage.put('hits:' + c.play, hits);
+    if (c.known && mine && confirmed(mine)) c.confirmed = true;
+    if (other && !c.confirmed && (!mine || mine.score * 2 < other.L.score)) c.other = other.psid;
+    await this.saveClaims();
+    send(ws, { t: 'heard', play: c.play, sid: c.psid, known: c.known, confirmed: c.confirmed,
+      match: c.other || (mine && recognised(mine) ? c.psid : ''), score: mine ? mine.score : 0 });
+  }
+
+  /** Known songs that could be playing: the one the host marked, and the queue. */
+  async candidates(c) {
+    if (this._cands && this._cands.play === c.play && Date.now() - this._cands.at < 60000) return this._cands.list;
+    const s = (await this.ctx.storage.get('state')) || {}, db = this.env.DB;
+    const want = [c.psid];
+    for (const x of [].concat(Array.isArray(s.prios) ? s.prios : [], Array.isArray(s.free) ? s.free.slice(0, 8) : [])) if (x && typeof x.sid === 'string') want.push(x.sid);
+    const pairs = [];
+    for (const ps of [...new Set(want.filter(Boolean))].slice(0, 10)) {
+      const id = ps === c.psid ? c.csid : await knownId(db, ps);
+      if (id) pairs.push({ psid: ps, csid: id });
+    }
+    let list = [];
+    if (pairs.length) {
+      const known = new Set((await db.prepare('SELECT id FROM songs WHERE known = 1 AND id IN (' + pairs.map(() => '?').join(', ') + ')')
+        .bind(...pairs.map((x) => x.csid)).all()).results.map((r) => r.id));
+      list = pairs.filter((x) => known.has(x.csid));
+    }
+    this._cands = { play: c.play, at: Date.now(), list };
+    return list;
+  }
+
+  async keysFor(csid) {
+    this._keys = this._keys || new Map();
+    const k = this._keys.get(csid);
+    if (k && Date.now() - k.at < 600000) return k.keys;
+    const buf = await this.env.SONGS.getByName(csid).ref();
+    const keys = buf ? index(new Uint32Array(buf)) : null;
+    this._keys.set(csid, { keys, at: Date.now() });
+    if (this._keys.size > 24) this._keys.delete(this._keys.keys().next().value);
+    return keys;
+  }
+
+  /** Plays that ended a while ago: hand their codes to the song so it can learn. */
+  async finishOld(p, list, all = false) {
+    let staff = null;
+    for (const c of list) {
+      if (c.done || !c.end || (!all && Date.now() - c.end < grace(this.env))) continue;
+      c.done = true;
+      await this.saveClaims();
+      const sql = this.ctx.storage.sql;
+      const rows = sql.exec('SELECT codes FROM take WHERE play = ? ORDER BY t0', c.play).toArray();
+      sql.exec('DELETE FROM take WHERE play = ?', c.play);
+      await this.ctx.storage.delete('hits:' + c.play);
+      // only a play nobody doubts teaches the song: not one where JukeBoB heard another song,
+      // nor a known song it didn't hear
+      if (!c.csid || !rows.length || c.other || (c.known && !c.confirmed)) continue;
+      const parts = rows.map((r) => new Uint32Array(r.codes));
+      const all32 = new Uint32Array(parts.reduce((n, x) => n + x.length, 0));
+      let o = 0;
+      for (const x of parts) { all32.set(x, o); o += x.length; }
+      try {
+        if (staff === null) { const h = await getUser(this.env.DB, p.host); staff = !!(h && h.email && staffEmails(this.env).includes(h.email)); }
+        const r = await this.env.SONGS.getByName(c.csid).addTake(c.csid, p.host, p.code, all32.buffer, staff);
+        if (r.added && this._keys) this._keys.delete(c.csid);
+      } catch (e) {
+        console.error('party', p.code, 'could not teach', c.csid, e && e.stack);
+      }
+    }
+  }
+
+  /** May a bid on this song be charged? { ok, how } or { ok: false, why }. */
+  async playOk(psid) {
+    const c = psid ? (await this.claims()).find((x) => x.psid === psid) : null;
+    if (!c) return { ok: false, why: "JukeBoB didn't see that song play, so the bid wasn't charged." };
+    if (c.other) return { ok: false, why: 'JukeBoB heard a different song, so the bid wasn\'t charged.' };
+    if (c.known) return c.confirmed ? { ok: true, how: 'AI heard 30 s' } : { ok: false, why: "JukeBoB hasn't heard 30 seconds of that song yet, so the bid wasn't charged." };
+    const need = Number(this.env.FP_HOST_SECONDS || 28) * 1000;
+    return ((c.end || Date.now()) - c.at) >= need ? { ok: true, how: 'host marked it, 30 s' }
+      : { ok: false, why: "That song hasn't played for 30 seconds yet, so the bid wasn't charged." };
   }
 
   async pushWallet(uid) {
@@ -150,6 +323,12 @@ export class PartyRoom extends DurableObject {
   /** The host ended the party: release every hold made here and tell everyone. */
   async end(code) {
     const db = this.env.DB;
+    const p = await getParty(db, code);
+    if (p) {
+      const cl = await this.claims();
+      for (const c of cl) if (!c.end) c.end = Date.now();
+      await this.finishOld(p, cl, true);
+    }
     const holders = (await db.prepare(
       "SELECT DISTINCT h.uid FROM holds h JOIN party_members m ON m.uid = h.uid AND m.code = ?1 WHERE h.hkey LIKE ?1 || ':%'",
     ).bind(code).all()).results;
@@ -163,7 +342,9 @@ export class PartyRoom extends DurableObject {
       if (!(ws.deserializeAttachment() || {}).host) send(ws, { t: 'ended' });
       try { ws.close(1000, 'ended'); } catch (e) {}
     }
-    await this.ctx.storage.delete('state');
+    const bids = await this.ctx.storage.list({ prefix: 'bid:' });
+    await this.ctx.storage.delete(['state', 'claims', 'cur', ...bids.keys()].slice(0, 128));
+    this._claims = []; this._cur = '';
     return true;
   }
 
