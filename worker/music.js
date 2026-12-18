@@ -1,11 +1,24 @@
-// Song search (YouTube Data API, Spotify) and song recognition (ACRCloud or AudD).
-// Each feature turns on when its keys are set and reports itself as off otherwise.
+// Song search and JukeBoB's own song catalogue.
+//
+// Search uses the official YouTube Data API (free; a daily quota) and, if its keys are set,
+// the Spotify Web API. Every song a party can play is a row in `songs`, keyed by its YouTube
+// video (yt:VIDEO_ID). JukeBoB fills that row itself from YouTube (and Spotify), never from
+// what a host's device says, so the link and length used to check a play are JukeBoB's own.
+//
+// Finding a song "properly": a search is never trusted blindly. Each candidate is scored on
+// how much of the wanted title and artist it carries, whether it comes from the artist's
+// official channel ("Artist - Topic", VEVO, "Official Audio/Video"), whether its length fits,
+// and loses points for covers, live takes, remixes, slowed/8D edits, karaoke and lyric videos
+// the person didn't ask for. Below the bar, no match is stored rather than a wrong one.
 
 export class ApiError extends Error {
   constructor(status, detail) { super(detail); this.status = status; }
 }
 
 const env1 = (env, name, dflt = '') => String(env[name] || dflt).trim();
+const YT = (env) => env1(env, 'YOUTUBE_API_BASE', 'https://www.googleapis.com/youtube/v3');
+const SP = (env) => env1(env, 'SPOTIFY_API_BASE', 'https://api.spotify.com/v1');
+const SP_AUTH = (env) => env1(env, 'SPOTIFY_AUTH_URL', 'https://accounts.spotify.com/api/token');
 
 const COLORS = ['#FF2E88', '#2EE6FF', '#7A3CFF', '#FF6A1A', '#FFDE59', '#2563FF', '#A3E635'];
 
@@ -28,39 +41,60 @@ async function getJson(url, init) {
   return r.json();
 }
 
-async function ytSearch(env, q, n) {
-  const key = env1(env, 'YOUTUBE_API_KEY');
-  const u = new URL('https://www.googleapis.com/youtube/v3/search');
-  u.search = new URLSearchParams({ part: 'snippet', q, type: 'video', videoCategoryId: '10', maxResults: String(n), safeSearch: 'moderate', regionCode: env1(env, 'YOUTUBE_REGION', 'IN'), key });
-  const items = (await getJson(u)).items || [];
-  const ids = items.map((i) => i.id && i.id.videoId).filter(Boolean);
-  const durs = {};
-  if (ids.length) {
-    const v = new URL('https://www.googleapis.com/youtube/v3/videos');
-    v.search = new URLSearchParams({ part: 'contentDetails', id: ids.join(','), key });
-    try {
-      const r = await fetch(v);
-      if (r.ok) for (const x of (await r.json()).items || []) durs[x.id] = isoDur(x.contentDetails && x.contentDetails.duration);
-    } catch (e) { /* durations are optional */ }
-  }
-  const out = [];
-  for (const i of items) {
-    const vid = i.id && i.id.videoId;
-    if (!vid) continue;
-    const sn = i.snippet || {};
-    const title = (sn.title || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-    const artist = (sn.channelTitle || '').replace(/\s*-\s*Topic$|VEVO$/, '').trim();
-    out.push({ id: 'yt:' + vid, t: title, a: artist, d: durs[vid] || 210, c: await colorFor(vid),
-      thumb: ((sn.thumbnails || {}).medium || {}).url || '', url: 'https://music.youtube.com/watch?v=' + vid, src: 'youtube' });
+const unescape = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const artistOf = (channel) => String(channel || '').replace(/\s*-\s*Topic$|VEVO$/i, '').trim();
+/** "Artist - Song (Official Video) [HD]" -> "Song" when the artist is known. */
+function cleanTitle(title, artist) {
+  let t = unescape(title).replace(/\s*[([][^)\]]*(official|video|audio|lyric|visuali[sz]er|hd|4k|mv)[^)\]]*[)\]]/gi, '').trim();
+  const a = String(artist || '').toLowerCase();
+  const dash = t.split(/\s+[-–—|]\s+/);
+  if (dash.length === 2 && a && dash[0].toLowerCase().includes(a)) t = dash[1];
+  return t.trim() || unescape(title);
+}
+
+// ---------------------------------------------------------------- YouTube
+export async function ytVideos(env, ids) {
+  if (!ids.length) return {};
+  const u = new URL(YT(env) + '/videos');
+  u.search = new URLSearchParams({ part: 'snippet,contentDetails,status', id: ids.join(','), key: env1(env, 'YOUTUBE_API_KEY') });
+  const out = {};
+  for (const v of (await getJson(u)).items || []) {
+    const sn = v.snippet || {};
+    out[v.id] = {
+      id: v.id, title: unescape(sn.title), channel: sn.channelTitle || '', dur: isoDur((v.contentDetails || {}).duration),
+      embeddable: (v.status || {}).embeddable !== false, thumb: ((sn.thumbnails || {}).medium || {}).url || '',
+    };
   }
   return out;
 }
 
+async function ytSearchRaw(env, q, n, music = true) {
+  const u = new URL(YT(env) + '/search');
+  const p = { part: 'snippet', q, type: 'video', maxResults: String(n), safeSearch: 'moderate', regionCode: env1(env, 'YOUTUBE_REGION', 'IN'), key: env1(env, 'YOUTUBE_API_KEY') };
+  if (music) p.videoCategoryId = '10';
+  u.search = new URLSearchParams(p);
+  const ids = ((await getJson(u)).items || []).map((i) => i.id && i.id.videoId).filter(Boolean);
+  let info = {};
+  try { info = await ytVideos(env, ids); } catch (e) { /* details are optional for a plain search */ }
+  return ids.map((id) => info[id] || { id, title: '', channel: '', dur: 0, embeddable: true, thumb: '' });
+}
+
+async function ytSearch(env, q, n) {
+  const out = [];
+  for (const v of await ytSearchRaw(env, q, n)) {
+    const artist = artistOf(v.channel);
+    out.push({ id: 'yt:' + v.id, t: v.title, a: artist, d: v.dur || 210, c: await colorFor(v.id), thumb: v.thumb,
+      url: 'https://music.youtube.com/watch?v=' + v.id, src: 'youtube' });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Spotify
 const spotify = { token: '', exp: 0 };
 async function spotifyToken(env) {
   if (spotify.token && spotify.exp > Date.now() / 1000 + 30) return spotify.token;
   const basic = btoa(env1(env, 'SPOTIFY_CLIENT_ID') + ':' + env1(env, 'SPOTIFY_CLIENT_SECRET'));
-  const j = await getJson('https://accounts.spotify.com/api/token', {
+  const j = await getJson(SP_AUTH(env), {
     method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials' }),
     headers: { Authorization: 'Basic ' + basic, 'Content-Type': 'application/x-www-form-urlencoded' },
   });
@@ -69,20 +103,25 @@ async function spotifyToken(env) {
   return spotify.token;
 }
 
+const spGet = async (env, path) => getJson(SP(env) + path, { headers: { Authorization: 'Bearer ' + (await spotifyToken(env)) } });
+
+const spTrack = (t) => ({
+  id: t.id, title: t.name || '', artist: (t.artists || []).map((a) => a.name).join(', '), dur: Math.round((t.duration_ms || 0) / 1000),
+  url: (t.external_urls || {}).spotify || 'https://open.spotify.com/track/' + t.id, album: (t.album || {}).name || '',
+  thumb: (((t.album || {}).images || []).slice(-1)[0] || {}).url || '',
+});
+
 async function spSearch(env, q, n) {
-  const u = new URL('https://api.spotify.com/v1/search');
-  u.search = new URLSearchParams({ q, type: 'track', limit: String(n), market: env1(env, 'SPOTIFY_MARKET', 'IN') });
-  const j = await getJson(u, { headers: { Authorization: 'Bearer ' + (await spotifyToken(env)) } });
+  const u = '/search?' + new URLSearchParams({ q, type: 'track', limit: String(n), market: env1(env, 'SPOTIFY_MARKET', 'IN') });
   const out = [];
-  for (const t of (j.tracks || {}).items || []) {
-    const imgs = (t.album || {}).images || [];
-    out.push({ id: 'sp:' + t.id, t: t.name, a: (t.artists || []).map((a) => a.name).join(', '),
-      d: Math.round((t.duration_ms || 0) / 1000) || 210, c: await colorFor(t.id),
-      thumb: imgs.length ? imgs[imgs.length - 1].url : '', url: (t.external_urls || {}).spotify || '',
-      album: (t.album || {}).name || '', src: 'spotify' });
+  for (const t of ((await spGet(env, u)).tracks || {}).items || []) {
+    const s = spTrack(t);
+    out.push({ id: 'sp:' + s.id, t: s.title, a: s.artist, d: s.dur || 210, c: await colorFor(s.id), thumb: s.thumb, url: s.url, album: s.album, src: 'spotify' });
   }
   return out;
 }
+
+export { artistOf, cleanTitle };
 
 export const searchOn = (env) => ({ youtube: !!env1(env, 'YOUTUBE_API_KEY'), spotify: !!(env1(env, 'SPOTIFY_CLIENT_ID') && env1(env, 'SPOTIFY_CLIENT_SECRET')) });
 
@@ -97,75 +136,120 @@ export async function musicSearch(env, url) {
   if (!on.youtube && !on.spotify) throw new ApiError(503, 'Song search is not set up yet.');
   const src = source === 'spotify' || (source === 'auto' && !on.youtube) ? 'spotify' : 'youtube';
   const items = src === 'spotify' ? await spSearch(env, q, n) : await ytSearch(env, q, n);
+  if (src === 'youtube') await saveSongs(env.DB, items.map((i) => ({ id: i.id, title: cleanTitle(i.t, i.a), artist: i.a, dur: i.d, yt: i.url, thumb: i.thumb })));
   return { items, source: src };
 }
 
-// ---------------------------------------------------------------- recognition
-export function recognizer(env) {
-  if (env1(env, 'ACRCLOUD_HOST') && env1(env, 'ACRCLOUD_ACCESS_KEY') && env1(env, 'ACRCLOUD_ACCESS_SECRET')) return 'acrcloud';
-  if (env1(env, 'AUDD_API_TOKEN')) return 'audd';
+// ---------------------------------------------------------------- finding the right upload
+const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'feat', 'ft', 'official', 'video', 'audio', 'music', 'lyric', 'lyrics', 'hd', '4k', 'mv', 'full', 'song', 'version', 'from', 'with']);
+const words = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w && !STOP.has(w));
+/** Share of the wanted words found in `have`. */
+function covers(want, have) {
+  const w = words(want), h = new Set(words(have));
+  if (!w.length) return 1;
+  return w.filter((x) => h.has(x)).length / w.length;
+}
+export const NOT_THE_SONG = /\b(live|cover|karaoke|instrumental|remix|8d|slowed|reverb|sped ?up|nightcore|reaction|tutorial|lesson|mashup|loop|hours?|lyrics?|lyric video|unplugged|acoustic|teaser|trailer|status|whatsapp|shorts?)\b/i;
+
+/**
+ * How well a candidate fits the song wanted. want: { title, artist, dur }; have: { title,
+ * channel, dur }. Returns a number; picks need >= 3.2 with most of the title present.
+ */
+export function fit(want, have) {
+  const t = covers(want.title, have.title);
+  const a = want.artist ? covers(want.artist.split(/,|&| x /i)[0], have.channel + ' ' + have.title) : 1;
+  let s = 3 * t + 2 * a;
+  if (/\s-\sTopic$/i.test(have.channel)) s += 1;
+  else if (/vevo$/i.test(have.channel) || /official\s+(music\s+)?(video|audio)/i.test(have.title)) s += 0.5;
+  // a cover, live take, remix... the person didn't ask for
+  const asked = String(want.title).toLowerCase();
+  if ((String(have.title).match(new RegExp(NOT_THE_SONG.source, 'gi')) || []).some((b) => !asked.includes(b.toLowerCase()))) s -= 1.5;
+  if (want.dur && have.dur) {
+    const d = Math.abs(want.dur - have.dur);
+    s += d <= 5 ? 1 : d <= 15 ? 0.3 : d > 30 ? -2 : 0;
+  }
+  return { score: s, title: t, artist: a };
+}
+const good = (f) => f.title >= 0.6 && f.artist >= 0.5 && f.score >= 3.2;
+
+/** The official YouTube upload of a song, or null. Costs 101 quota units. */
+export async function findOnYouTube(env, want) {
+  if (!searchOn(env).youtube) return null;
+  const cands = (await ytSearchRaw(env, (want.artist ? want.artist + ' ' : '') + want.title, 10, false)).filter((v) => v.embeddable && v.title);
+  let best = null;
+  for (const v of cands) {
+    const f = fit(want, v);
+    if (good(f) && (!best || f.score > best.f.score)) best = { v, f };
+  }
+  return best && best.v;
+}
+
+/** The Spotify track of a song, or null. */
+export async function findOnSpotify(env, want) {
+  if (!searchOn(env).spotify) return null;
+  const q = 'track:' + want.title + (want.artist ? ' artist:' + want.artist.split(/,|&/)[0].trim() : '');
+  const j = await spGet(env, '/search?' + new URLSearchParams({ q, type: 'track', limit: '8', market: env1(env, 'SPOTIFY_MARKET', 'IN') }));
+  let best = null;
+  for (const t of (j.tracks || {}).items || []) {
+    const s = spTrack(t), f = fit(want, { title: s.title, channel: s.artist + ' - Topic', dur: s.dur });
+    if (good(f) && (!best || f.score > best.f.score)) best = { s, f };
+  }
+  return best && best.s;
+}
+
+// ---------------------------------------------------------------- the catalogue
+/** Add or refresh catalogue rows. A song an admin has checked keeps its title and artist. */
+export async function saveSongs(db, rows) {
+  if (!rows.length) return;
+  const t = Math.floor(Date.now() / 1000);
+  await db.batch(rows.map((r) => db.prepare(
+    `INSERT INTO songs (id, title, artist, dur, yt, sp, thumb, added) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT (id) DO UPDATE SET title = CASE WHEN songs.status = 'registered' THEN songs.title ELSE excluded.title END,
+       artist = CASE WHEN songs.status = 'registered' THEN songs.artist ELSE excluded.artist END, dur = CASE WHEN excluded.dur > 0 THEN excluded.dur ELSE songs.dur END,
+       yt = excluded.yt, sp = CASE WHEN excluded.sp <> '' THEN excluded.sp ELSE songs.sp END, thumb = CASE WHEN excluded.thumb <> '' THEN excluded.thumb ELSE songs.thumb END`,
+  ).bind(r.id, String(r.title || '').slice(0, 200), String(r.artist || '').slice(0, 200), r.dur | 0, r.yt || '', r.sp || '', r.thumb || '', t)));
+}
+
+export const getSong = (db, id) => db.prepare('SELECT * FROM songs WHERE id = ?').bind(id).first();
+
+/** The catalogue id for a party's song id, looking only in JukeBoB's own tables. */
+export async function knownId(db, sid) {
+  if (/^yt:[\w-]{11}$/.test(sid)) return sid;
+  if (/^sp:[A-Za-z0-9]{22}$/.test(sid)) { const r = await db.prepare('SELECT id FROM song_alias WHERE alias = ?').bind(sid).first(); return r ? r.id : ''; }
+  return '';
+}
+
+/**
+ * JukeBoB's own record of a party song, found and checked by JukeBoB: a YouTube id is
+ * looked up on YouTube (it must exist and be embeddable), a Spotify id is looked up on Spotify
+ * and then its official YouTube upload is found. Returns the songs row, or null.
+ */
+export async function resolveSong(env, sid) {
+  const db = env.DB;
+  sid = String(sid || '');
+  let id = await knownId(db, sid);
+  if (id) { const row = await getSong(db, id); if (row) return row; }
+  const on = searchOn(env);
+  try {
+    if (/^yt:[\w-]{11}$/.test(sid) && on.youtube) {
+      const v = (await ytVideos(env, [sid.slice(3)]))[sid.slice(3)];
+      if (!v || !v.embeddable) return null;
+      const artist = artistOf(v.channel), title = cleanTitle(v.title, artist);
+      const sp = await findOnSpotify(env, { title, artist, dur: v.dur }).catch(() => null);
+      await saveSongs(db, [{ id: sid, title, artist, dur: v.dur, yt: 'https://music.youtube.com/watch?v=' + v.id, sp: sp ? sp.url : '', thumb: v.thumb }]);
+      return getSong(db, sid);
+    }
+    if (/^sp:[A-Za-z0-9]{22}$/.test(sid) && on.spotify && on.youtube) {
+      const s = spTrack(await spGet(env, '/tracks/' + sid.slice(3)));
+      const v = await findOnYouTube(env, { title: s.title, artist: s.artist, dur: s.dur });
+      if (!v) return null;
+      id = 'yt:' + v.id;
+      await saveSongs(db, [{ id, title: s.title, artist: s.artist, dur: v.dur || s.dur, yt: 'https://music.youtube.com/watch?v=' + v.id, sp: s.url, thumb: v.thumb || s.thumb }]);
+      await db.prepare('INSERT OR REPLACE INTO song_alias (alias, id) VALUES (?, ?)').bind(sid, id).run();
+      return getSong(db, id);
+    }
+  } catch (e) {
+    console.error('could not look up', sid, e && e.message);
+  }
   return null;
-}
-
-async function acrIdentify(env, audio) {
-  const host = env1(env, 'ACRCLOUD_HOST'), key = env1(env, 'ACRCLOUD_ACCESS_KEY'), secret = env1(env, 'ACRCLOUD_ACCESS_SECRET');
-  const ts = String(Math.floor(Date.now() / 1000));
-  const toSign = ['POST', '/v1/identify', key, 'audio', '1', ts].join('\n');
-  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
-  const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(toSign)))));
-  const f = new FormData();
-  f.append('sample', new Blob([audio]), 'clip');
-  for (const [a, b] of Object.entries({ access_key: key, data_type: 'audio', signature_version: '1', signature: sig, sample_bytes: String(audio.byteLength), timestamp: ts })) f.append(a, b);
-  const j = await (await fetch('https://' + host + '/v1/identify', { method: 'POST', body: f })).json();
-  if (!j.status || j.status.code !== 0) return null;
-  const md = j.metadata || {};
-  const m = (md.music || [])[0] || (md.humming || [])[0];
-  if (!m) return null;
-  const ext = m.external_metadata || {};
-  return {
-    title: m.title || '', artist: (m.artists || []).map((a) => a.name).join(', '), album: (m.album || {}).name || '',
-    score: parseInt(m.score || 0, 10), offset_ms: m.play_offset_ms || 0, duration_ms: m.duration_ms || 0,
-    youtube: (ext.youtube || {}).vid || '', spotify: ((ext.spotify || {}).track || {}).id || '',
-    genre: (m.genres || []).map((g) => g.name).join(', '), year: (m.release_date || '').slice(0, 4),
-  };
-}
-
-async function auddIdentify(env, audio) {
-  const f = new FormData();
-  f.append('file', new Blob([audio]), 'clip');
-  f.append('api_token', env1(env, 'AUDD_API_TOKEN'));
-  f.append('return', 'spotify');
-  const j = await (await fetch('https://api.audd.io/', { method: 'POST', body: f })).json();
-  const res = j.result;
-  if (j.status !== 'success' || !res) return null;
-  const [mm, ss] = ((res.timecode || '0:00') + ':0').split(':');
-  return {
-    title: res.title || '', artist: res.artist || '', album: res.album || '', score: 100,
-    offset_ms: ((parseInt(mm, 10) || 0) * 60 + (parseInt(ss, 10) || 0)) * 1000,
-    duration_ms: (res.spotify || {}).duration_ms || 0, youtube: '', spotify: (res.spotify || {}).id || '',
-    genre: '', year: (res.release_date || '').slice(0, 4),
-  };
-}
-
-export async function recognize(env, request) {
-  const which = recognizer(env);
-  if (!which) throw new ApiError(503, 'Song recognition is not set up yet.');
-  let audio;
-  try {
-    const form = await request.formData();
-    const file = form.get('audio');
-    if (!file || typeof file === 'string') throw new Error('no file');
-    audio = await file.arrayBuffer();
-  } catch (e) {
-    throw new ApiError(422, 'Send the clip as the "audio" file.');
-  }
-  if (audio.byteLength > 5 * 1024 * 1024) throw new ApiError(413, 'Clip too long.');
-  const t0 = Date.now();
-  let match;
-  try {
-    match = which === 'acrcloud' ? await acrIdentify(env, audio) : await auddIdentify(env, audio);
-  } catch (e) {
-    throw new ApiError(502, 'Recognition service is unreachable.');
-  }
-  return { match, provider: which, took: Math.round((Date.now() - t0) / 10) / 100 };
 }

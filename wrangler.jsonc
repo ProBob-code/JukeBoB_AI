@@ -1,8 +1,9 @@
 // Cloudflare Workers: one Worker for the whole of JukeBoB.
 // - frontend/ is served as static files (the website and the web app).
 // - /api/* and /ws/* run worker/index.js: accounts, coins, parties, search, recognition.
-// - D1 database "jukebob" keeps accounts, wallets, holds and parties.
+// - D1 database "jukebob" keeps accounts, wallets, holds, parties and the song catalogue.
 // - One PartyRoom Durable Object per party runs the live room (WebSockets).
+// - One SongPrint Durable Object per song keeps what it sounds like, learned at parties.
 // Keys (GOOGLE_CLIENT_ID, YOUTUBE_API_KEY, ...) go in the dashboard: Settings > Variables and secrets.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -19,9 +20,15 @@
     { "binding": "DB", "database_name": "jukebob", "database_id": "e06a1fb5-cde7-453e-aaf9-e308276e6e40" }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "PARTY", "class_name": "PartyRoom" }]
+    "bindings": [
+      { "name": "PARTY", "class_name": "PartyRoom" },
+      { "name": "SONGS", "class_name": "SongPrint" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PartyRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PartyRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["SongPrint"] }
+  ],
   // keep the keys you add in the dashboard when a new version deploys
   "keep_vars": true,
   "vars": {

@@ -1,23 +1,45 @@
-// Tests for the Cloudflare Worker API: accounts, the live party room and the coin rules.
+// Tests for the Cloudflare Worker API: accounts, the live party room, the coin rules, songs
+// learning at parties and the song corpus with its admin review.
 //
-// Start the Worker locally with a fresh database and a fake Google endpoint, then run:
+// Start the Worker locally with a fresh database and fake Google and YouTube endpoints, then run:
 //   npx wrangler dev --port 8787 --local --persist-to <empty folder> \
 //     --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com \
-//     --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var ADMIN_EMAILS:staff@gmail.test
+//     --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var ADMIN_EMAILS:staff@gmail.test \
+//     --var YOUTUBE_API_KEY:test --var YOUTUBE_API_BASE:http://127.0.0.1:8798/youtube/v3 \
+//     --var FP_HOST_SECONDS:1 --var FP_GRACE_MS:300
 //   node --test --test-concurrency=1 worker/test/api.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import * as FP from '../../frontend/fingerprint.js';
+import { room, slice, song } from './synth.mjs';
 
 const BASE = process.env.JB_BASE || 'http://127.0.0.1:8787';
 const CLIENT = 'test-client.apps.googleusercontent.com';
 let google;
 
+// fake YouTube: these videos exist; anything else doesn't
+const VIDEOS = {
+  AAAAAAAAAAA: { title: 'Sunset Drive (Official Audio)', channelTitle: 'Nova Lights - Topic', duration: 'PT1M10S' },
+  BBBBBBBBBBB: { title: 'Paper Boats', channelTitle: 'Harbor Kids - Topic', duration: 'PT3M2S' },
+  CCCCCCCCCCC: { title: 'Nova Lights - Sunset Drive (Live)', channelTitle: 'Fan Uploads', duration: 'PT5M1S' },
+};
+const video = (id) => ({ id, snippet: { title: VIDEOS[id].title, channelTitle: VIDEOS[id].channelTitle, thumbnails: {} }, contentDetails: { duration: VIDEOS[id].duration }, status: { embeddable: true } });
+
 // fake Google tokeninfo: credential "who" -> sub g-who, email who@gmail.test
 before(async () => {
   google = http.createServer((req, res) => {
-    const cred = new URL(req.url, 'http://x').searchParams.get('id_token') || '';
+    const u = new URL(req.url, 'http://x');
     res.setHeader('Content-Type', 'application/json');
+    if (u.pathname === '/youtube/v3/videos') {
+      res.end(JSON.stringify({ items: (u.searchParams.get('id') || '').split(',').filter((id) => VIDEOS[id]).map(video) }));
+      return;
+    }
+    if (u.pathname === '/youtube/v3/search') {
+      res.end(JSON.stringify({ items: ['AAAAAAAAAAA', 'CCCCCCCCCCC'].map((id) => ({ id: { videoId: id } })) }));
+      return;
+    }
+    const cred = u.searchParams.get('id_token') || '';
     if (cred === 'bad') { res.statusCode = 400; res.end('{"error":"invalid_token"}'); return; }
     res.end(JSON.stringify({ aud: CLIENT, iss: 'https://accounts.google.com', sub: 'g-' + cred, email: cred + '@gmail.test', email_verified: 'true', given_name: cred, picture: '' }));
   });
@@ -98,14 +120,17 @@ test('connect Google later, then sign in with it', async () => {
   assert.ok(fresh.new); assert.equal(fresh.user.wallet.free, 500); assert.ok(!fresh.user.pass);
 });
 
-test('profile, features off without keys, no top-up, admin is staff only', async () => {
+test('profile, search through YouTube, no top-up, admin is staff only', async () => {
   const t = (await pass('Kim')).token;
   const u = (await call('PATCH', '/api/v1/me', { token: t, body: { name: 'Kimmy', color: '#A3E635', city: 'Mumbai', tastes: ['Pop', 'EDM'], setup: true, color2: 'x' } })).j.user;
   assert.equal(u.name, 'Kimmy'); assert.equal(u.color, '#A3E635'); assert.equal(u.city, 'Mumbai'); assert.deepEqual(u.tastes, ['Pop', 'EDM']); assert.ok(u.setup);
   assert.equal((await call('PATCH', '/api/v1/me', { token: t, body: { color: 'red' } })).j.user.color, '#A3E635');
   const cfg = (await call('GET', '/api/v1/config')).j;
-  assert.equal(cfg.youtube, false); assert.equal(cfg.recognition, null); assert.equal(cfg.payments, false);
-  assert.equal((await call('GET', '/api/v1/music/search?q=hello')).status, 503);
+  assert.equal(cfg.youtube, true); assert.equal(cfg.spotify, false); assert.equal(cfg.recognition, 'jukebob'); assert.equal(cfg.payments, false);
+  const found = (await call('GET', '/api/v1/music/search?q=sunset')).j;
+  assert.equal(found.source, 'youtube');
+  assert.deepEqual(found.items.map((i) => [i.id, i.a, i.d]), [['yt:AAAAAAAAAAA', 'Nova Lights', 70], ['yt:CCCCCCCCCCC', 'Fan Uploads', 301]]);
+  assert.equal((await call('GET', '/api/v1/music/search?q=x&source=spotify')).status, 503);
   assert.deepEqual((await call('GET', '/api/v1/music/search?q=')).j, { items: [], source: null });
   assert.equal((await call('POST', '/api/v1/wallet/topup', { token: t })).status, 501);
   assert.equal((await call('GET', '/api/v1/admin/overview', { token: t })).status, 403);
@@ -126,6 +151,7 @@ function socket(code, token) {
     waiters.push((m) => { clearTimeout(timer); res(m); });
   });
   ws.put = (m) => ws.send(JSON.stringify(m));
+  ws.until = async (t) => { for (;;) { const m = await ws.next(); if (m.t === t) return m; } };
   ws.opened = new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
   return ws;
 }
@@ -162,10 +188,28 @@ test('party relay: who sent it, holds, refusals and verified charges', async () 
   guest.put({ t: 'act', name: 'bid', a: { sid: 'yt:abc', amt: 9999, round: 2 } });
   assert.equal((await guest.next()).t, 'error');
 
+  // no charge for a song that never played, nor before it has played 30 s (1 s in these tests)
+  host.put({ t: 'charge', who: 'Guest', amt: 40, song: 'Song', round: 1, sid: 'yt:abc' });
+  assert.equal((await host.until('error')).msg, "JukeBoB didn't see that song play, so the bid wasn't charged.");
+  host.put({ t: 'state', s: { phase: 'live', now: { sid: 'yt:abc', started: 1 } } });
+  await guest.next();
+  assert.deepEqual(await host.until('song'), { t: 'song', play: '1', sid: 'yt:abc', known: false, checked: false });
+  host.put({ t: 'charge', who: 'Guest', amt: 40, song: 'Song', round: 1, sid: 'yt:abc' });
+  assert.match((await host.until('error')).msg, /hasn't played for 30 seconds/);
+  await new Promise((r) => setTimeout(r, 1100));
+
+  // a bid is only charged for the song it was made on
+  guest.put({ t: 'act', name: 'bid', a: { sid: 'yt:xyz', amt: 10, round: 3 } });
+  await guest.next(); await host.until('act');
+  host.put({ t: 'charge', who: 'Guest', amt: 10, song: 'Song', round: 3, sid: 'yt:abc' });
+  assert.equal((await host.until('error')).msg, 'That bid was for a different song, so it was not charged.');
+  host.put({ t: 'release', who: 'Guest', amt: 10, round: 3 });
+  assert.equal((await guest.next()).wallet.hold, 40);
+
   // the host can't charge more than was held, and can't charge someone who isn't in the party
-  host.put({ t: 'charge', who: 'Guest', amt: 400, song: 'Song', round: 1 });
+  host.put({ t: 'charge', who: 'Guest', amt: 400, song: 'Song', round: 1, sid: 'yt:abc' });
   assert.deepEqual(await guest.next(), { t: 'wallet', wallet: { free: 460, paid: 0, hold: 0 } });
-  host.put({ t: 'charge', who: 'Other', amt: 50, round: 1 });
+  host.put({ t: 'charge', who: 'Other', amt: 50, round: 1, sid: 'yt:abc' });
 
   // state from the host reaches guests, and is kept for anyone who joins later
   host.put({ t: 'state', s: { phase: 'live' } });
@@ -181,7 +225,7 @@ test('party relay: who sent it, holds, refusals and verified charges', async () 
   assert.equal(h.cred_free, 40); assert.equal(h.earn_free, 40); assert.equal(h.earn_paid, 0);
   const g = await me(gt);
   assert.equal(g.stats.bids_won, 1);
-  assert.equal(g.ledger[0].text, 'Played: Song · AI heard 30 s'); assert.equal(g.ledger[0].amt, '−40 free'); assert.equal(g.ledger[0].kind, 'spent');
+  assert.equal(g.ledger[0].text, 'Played: Song · host marked it, 30 s'); assert.equal(g.ledger[0].amt, '−40 free'); assert.equal(g.ledger[0].kind, 'spent');
   assert.equal(g.parties[0].role, 'guest'); assert.equal(g.parties[0].host, 'Host');
 });
 
@@ -246,6 +290,181 @@ test('a guest offline host gets told; bad token and unknown party are refused', 
   assert.deepEqual(await bad.next(), { t: 'error', msg: 'Sign in again.' });
   const none = socket('ZZZZZZ', gt);
   assert.deepEqual(await none.next(), { t: 'error', msg: 'No live party with that code.' });
+});
+
+// ---------------------------------------------------------------- songs learn at parties
+const staffToken = async () => (await call('POST', '/api/v1/auth/google', { body: { credential: 'staff' } })).j.token;
+
+test('two hosts teach a song, an admin approves it, then only hearing it counts, and anyone can name it', async () => {
+  const sid = 'yt:AAAAAAAAAAA', x = song(7, 70), y = song(8, 70);
+  // a host's phone in a loud room: codes for from..to seconds of the song
+  const rec = (seed, from, to, src = x) => FP.shift(FP.codes(slice(room(src, seed, { snrDb: 3 }), from, to)), Math.round(from * FP.FPS));
+  const hearAll = async (host, play, codes, stop) => {
+    let last = null;
+    for (const c of FP.clips(codes)) {
+      host.put({ t: 'hear', play, t0: c.t0, t1: c.t1, h: FP.toB64(c.pairs) });
+      last = await host.until('heard');
+      if (stop && stop(last)) break;
+    }
+    return last;
+  };
+
+  // two hosts at two parties play it with listening on
+  for (const [name, seed, from, to] of [['Teach1', 11, 0, 60], ['Teach2', 22, 10, 70]]) {
+    const ht = (await pass(name)).token, code = await newParty(ht, name);
+    const host = socket(code, ht);
+    await host.next();
+    host.put({ t: 'state', s: { phase: 'live', now: { sid, started: 101 } } });
+    assert.deepEqual(await host.until('song'), { t: 'song', play: '101', sid, known: false, checked: true });
+    const h = await hearAll(host, '101', rec(seed, from, to));
+    assert.equal(h.known, false); assert.equal(h.confirmed, false);
+    assert.equal((await call('POST', '/api/v1/parties/' + code + '/end', { token: ht })).status, 200);
+    host.close();
+  }
+
+  // the two takes agree, so the song waits in the admin queue marked good; it is not known yet
+  const admin = await staffToken();
+  const q = (await call('GET', '/api/v1/admin/submissions?kind=print', { token: admin })).j.items.find((i) => i.sid === sid);
+  assert.ok(q, 'the print is in the queue');
+  assert.equal(q.verdict, 'good', JSON.stringify(q.checks)); assert.equal(q.checks.hosts, 2); assert.equal(q.checks.sounds_like, null);
+  assert.equal(q.song.title, 'Sunset Drive');
+  assert.equal((await call('POST', '/api/v1/recognize', { token: admin, body: { h: FP.toB64(FP.codes(slice(room(x, 46, { snrDb: 3 }), 30, 48))) } })).j.match, null);
+  const someone = (await pass('Someone')).token;
+  assert.equal((await call('POST', '/api/v1/admin/submissions/' + q.id, { token: someone, body: { action: 'approve' } })).status, 403);
+  const ok = await call('POST', '/api/v1/admin/submissions/' + q.id, { token: admin, body: { action: 'approve' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.j)); assert.equal(ok.j.hosts, 2);
+  assert.equal((await call('POST', '/api/v1/admin/submissions/' + q.id, { token: admin, body: { action: 'approve' } })).status, 409);
+  const info = (await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j;
+  assert.equal(info.song.status, 'registered'); assert.ok(info.song.known);
+  assert.equal(info.print.hosts, 2); assert.equal(info.print.takes_waiting, 0);
+
+  // a third party: JukeBoB knows the song now, so the host marking it is not enough
+  const ht = (await pass('Third')).token, gt = (await pass('Fan')).token, code = await newParty(ht, 'Third');
+  const host = socket(code, ht);
+  await host.next();
+  const guest = socket(code, gt);
+  await guest.next(); await host.until('join');
+  guest.put({ t: 'act', name: 'bid', a: { sid, amt: 30, round: 1 } });
+  await guest.until('wallet'); await host.until('act');
+  host.put({ t: 'state', s: { phase: 'live', now: { sid, started: 202 } } });
+  assert.equal((await host.until('song')).known, true);
+  await new Promise((r) => setTimeout(r, 1100));
+  host.put({ t: 'charge', who: 'Fan', amt: 30, round: 1, sid, song: 'Sunset Drive' });
+  assert.match((await host.until('error')).msg, /hasn't heard 30 seconds/);
+
+  // listening on: about 30 s of the room and it's confirmed, then the bid is charged
+  let h = null, n = 0;
+  await hearAll(host, '202', rec(33, 20, 65), (m) => { n += 1; if (m.confirmed && !h) h = { ...m, n }; return false; });
+  assert.ok(h, 'confirmed'); assert.equal(h.match, sid); assert.ok(h.n <= 4, 'within 40 s');
+  host.put({ t: 'charge', who: 'Fan', amt: 30, round: 1, sid, song: 'Sunset Drive' });
+  assert.deepEqual((await guest.until('wallet')).wallet, { free: 470, paid: 0, hold: 0 });
+  assert.equal((await me(gt)).ledger[0].text, 'Played: Sunset Drive · AI heard 30 s');
+
+  // "name that song" from 18 s of a room, with JukeBoB's own title, artist and link
+  const named = await call('POST', '/api/v1/recognize', { token: gt, body: { h: FP.toB64(FP.codes(slice(room(x, 44, { snrDb: 3 }), 30, 48))) } });
+  assert.equal(named.status, 200, JSON.stringify(named.j));
+  assert.equal(named.j.match.id, sid); assert.equal(named.j.match.title, 'Sunset Drive'); assert.equal(named.j.match.artist, 'Nova Lights');
+  assert.equal(named.j.match.url, 'https://music.youtube.com/watch?v=AAAAAAAAAAA');
+  const unknown = await call('POST', '/api/v1/recognize', { token: gt, body: { h: FP.toB64(FP.codes(slice(room(y, 45, { snrDb: 3 }), 30, 48))) } });
+  assert.equal(unknown.j.match, null);
+  assert.equal((await call('POST', '/api/v1/recognize', { body: { h: '' } })).status, 401);
+
+  // the host marks another song but the room plays this one: the AI says so, and no charge
+  guest.put({ t: 'act', name: 'bid', a: { sid: 'yt:BBBBBBBBBBB', amt: 10, round: 2 } });
+  await guest.until('wallet'); await host.until('act');
+  host.put({ t: 'state', s: { phase: 'live', now: { sid: 'yt:BBBBBBBBBBB', started: 303 }, prios: [{ sid }] } });
+  assert.deepEqual(await host.until('song'), { t: 'song', play: '303', sid: 'yt:BBBBBBBBBBB', known: false, checked: true });
+  const other = await hearAll(host, '303', rec(55, 0, 40), (m) => m.match);
+  assert.equal(other.match, sid);
+  await new Promise((r) => setTimeout(r, 1100));
+  host.put({ t: 'charge', who: 'Fan', amt: 10, round: 2, sid: 'yt:BBBBBBBBBBB', song: 'Paper Boats' });
+  assert.equal((await host.until('error')).msg, "JukeBoB heard a different song, so the bid wasn't charged.");
+  host.close(); guest.close();
+  // the third party's take lined up with the approved print, so it was added on its own
+  assert.equal((await call('POST', '/api/v1/parties/' + code + '/end', { token: ht })).status, 200);
+  const after = (await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j.print;
+  assert.equal(after.hosts, 3); assert.equal(after.merged, 1);
+});
+
+test('anyone registers a song by its details, the admin checks it, and the queue shows demand', async () => {
+  const admin = await staffToken();
+  const a = (await pass('Crowd A')).token, b = (await pass('Crowd B')).token;
+  assert.equal((await call('POST', '/api/v1/songs/register', { body: { sid: 'yt:BBBBBBBBBBB' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/songs/register', { token: a, body: { sid: 'yt:ZZZZZZZZZZZ' } })).status, 404);
+
+  // from a search: JukeBoB looks it up itself and it waits for an admin
+  const r1 = await call('POST', '/api/v1/songs/register', { token: a, body: { sid: 'yt:BBBBBBBBBBB', note: 'big at college parties' } });
+  assert.equal(r1.status, 200, JSON.stringify(r1.j));
+  assert.equal(r1.j.status, 'pending'); assert.equal(r1.j.song.title, 'Paper Boats'); assert.equal(r1.j.song.artist, 'Harbor Kids');
+  assert.equal(r1.j.song.url, 'https://music.youtube.com/watch?v=BBBBBBBBBBB');
+  // someone else asks for it too: same queue item, one more ask
+  const r2 = (await call('POST', '/api/v1/songs/register', { token: b, body: { sid: 'yt:BBBBBBBBBBB' } })).j;
+  assert.equal(r2.submission, r1.j.submission);
+  assert.equal((await call('POST', '/api/v1/songs/register', { token: b, body: { sid: 'yt:BBBBBBBBBBB' } })).j.submission, r1.j.submission);
+  // by title and artist: JukeBoB picks the official upload, not the live fan video; this one is already in
+  const r3 = (await call('POST', '/api/v1/songs/register', { token: a, body: { title: 'Sunset Drive', artist: 'Nova Lights' } })).j;
+  assert.equal(r3.song.id, 'yt:AAAAAAAAAAA'); assert.equal(r3.status, 'registered'); assert.ok(r3.song.known);
+  // a fan's live upload
+  const r4 = (await call('POST', '/api/v1/songs/register', { token: b, body: { sid: 'yt:CCCCCCCCCCC' } })).j;
+  assert.equal(r4.status, 'pending');
+
+  assert.equal((await call('GET', '/api/v1/admin/submissions', { token: a })).status, 403);
+  const items = (await call('GET', '/api/v1/admin/submissions?kind=song', { token: admin })).j.items;
+  const boats = items.find((i) => i.sid === 'yt:BBBBBBBBBBB'), live = items.find((i) => i.sid === 'yt:CCCCCCCCCCC');
+  assert.equal(boats.asks, 2); assert.equal(boats.verdict, 'good'); assert.equal(boats.checks.official, 'topic');
+  assert.equal(boats.note, 'big at college parties'); assert.equal(boats.who, 'Crowd A'); assert.equal(boats.role, 'crowd');
+  assert.equal(live.verdict, 'check'); assert.deepEqual(live.checks.flags, ['live']); assert.equal(live.checks.official, '');
+  assert.ok(items.indexOf(boats) < items.indexOf(live), 'good ones come first');
+
+  // the admin fixes a detail and approves one, and turns the other down with a reason
+  const ok = await call('POST', '/api/v1/admin/submissions/' + boats.id, { token: admin, body: { action: 'approve', artist: 'The Harbor Kids' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.j));
+  assert.equal((await call('POST', '/api/v1/admin/submissions/' + live.id, { token: admin, body: { action: 'reject' } })).status, 422);
+  assert.equal((await call('POST', '/api/v1/admin/submissions/' + live.id, { token: admin, body: { action: 'reject', reason: 'A live fan video. Register the studio version.' } })).status, 200);
+
+  // a later search doesn't undo the admin's fix
+  await call('GET', '/api/v1/music/search?q=paper+boats', { token: a });
+  const mine = (await call('GET', '/api/v1/me/songs', { token: b })).j;
+  const mb = mine.songs.find((s) => s.id === 'yt:BBBBBBBBBBB'), mc = mine.songs.find((s) => s.id === 'yt:CCCCCCCCCCC');
+  assert.equal(mb.status, 'registered'); assert.equal(mb.artist, 'The Harbor Kids'); assert.equal(mb.known, false);
+  assert.equal(mc.status, 'rejected'); assert.equal(mc.reason, 'A live fan video. Register the studio version.');
+  assert.equal(mine.left_today, 18);
+  // asking again for a turned-down song says why, and doesn't queue it again
+  const again = (await call('POST', '/api/v1/songs/register', { token: a, body: { sid: 'yt:CCCCCCCCCCC' } })).j;
+  assert.equal(again.status, 'rejected'); assert.match(again.reason, /live fan video/);
+
+  const ov = (await call('GET', '/api/v1/admin/corpus', { token: admin })).j;
+  assert.ok(ov.songs.registered >= 2); assert.ok(ov.known >= 1); assert.ok(ov.index_rows > 100);
+  assert.ok(ov.wanted.some((s) => s.id === 'yt:BBBBBBBBBBB'), 'registered but not heard yet: wanted');
+  assert.ok(ov.recent.some((l) => l.action === 'reject song' && l.who === 'staff'));
+  const list = (await call('GET', '/api/v1/admin/songs?show=wanted&q=paper', { token: admin })).j.songs;
+  assert.deepEqual(list.map((s) => s.id), ['yt:BBBBBBBBBBB']);
+});
+
+test('a party the JukeBoB team hosts teaches a song on its own; an admin can remove a print', async () => {
+  const sid = 'yt:BBBBBBBBBBB', y = song(8, 70);
+  const admin = await staffToken(), code = await newParty(admin, 'Listening session');
+  const host = socket(code, admin);
+  await host.next();
+  host.put({ t: 'state', s: { phase: 'live', now: { sid, started: 909 } } });
+  assert.equal((await host.until('song')).known, false);
+  for (const c of FP.clips(FP.codes(slice(room(y, 66, { snrDb: 3 }), 0, 50)))) {
+    host.put({ t: 'hear', play: '909', t0: c.t0, t1: c.t1, h: FP.toB64(c.pairs) });
+    await host.until('heard');
+  }
+  assert.equal((await call('POST', '/api/v1/parties/' + code + '/end', { token: admin })).status, 200);
+  host.close();
+  const info = (await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j;
+  assert.ok(info.song.known); assert.equal(info.print.hosts, 1);
+  const named = (await call('POST', '/api/v1/recognize', { token: admin, body: { h: FP.toB64(FP.codes(slice(room(y, 67, { snrDb: 3 }), 20, 38))) } })).j.match;
+  assert.equal(named && named.id, sid); assert.equal(named.artist, 'The Harbor Kids');
+  const ov = (await call('GET', '/api/v1/admin/corpus', { token: admin })).j;
+  assert.ok(ov.recent.some((l) => l.action === 'approve print' && l.sid === sid && /JukeBoB team/.test(l.note)));
+
+  // the admin removes it: JukeBoB no longer names it
+  assert.equal((await call('DELETE', '/api/v1/admin/songs/' + sid + '/print?reason=test', { token: admin })).status, 200);
+  assert.equal((await call('POST', '/api/v1/recognize', { token: admin, body: { h: FP.toB64(FP.codes(slice(room(y, 68, { snrDb: 3 }), 20, 38))) } })).j.match, null);
+  assert.equal((await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j.song.known, false);
 });
 
 test('the website is still served', async () => {

@@ -73,9 +73,10 @@ Copy `.env.example` to `.env` and adjust as needed. In particular, set a strong
 ### Running the Application
 
 JukeBoB runs on Cloudflare: one Worker serves the website, the app and the API
-(`wrangler.jsonc`, code in `worker/`). Accounts, coins and parties live in the D1 database
-`jukebob`; each live party is a `PartyRoom` Durable Object. Every merge to `main` deploys
-through Workers Builds.
+(`wrangler.jsonc`, code in `worker/`). Accounts, coins, parties and the song catalogue live
+in the D1 database `jukebob`; each live party is a `PartyRoom` Durable Object, and each song
+JukeBoB has learned is a `SongPrint` Durable Object. Every merge to `main` deploys through
+Workers Builds.
 
 Run the same thing on your computer (a local database and party rooms, nothing touches the live site):
 
@@ -106,18 +107,51 @@ Everything runs without keys. Each key switches on one feature. On Cloudflare, a
 | Google sign-in | `GOOGLE_CLIENT_ID` | Party Pass sign-up only |
 | YouTube Music search and liked songs | `YOUTUBE_API_KEY` (+ the same Google client for liked songs) | Song search says it isn't set up |
 | Spotify search | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | YouTube only |
-| AI song recognition (audio fingerprint) | `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET`, or `AUDD_API_TOKEN` | The host confirms each song at 30 s |
 | Admin portal | `ADMIN_EMAILS` | No one sees the admin menu |
 | Join links and QR codes | `PUBLIC_BASE_URL` | Uses the address in the browser |
 
 Payments, payouts and ticket booking stay off until a payment gateway is connected.
+
+### Song recognition (JukeBoB's own fingerprint)
+
+Song recognition is built in and uses no paid service (`frontend/fingerprint.js`, `worker/party.js`, `worker/prints.js`):
+
+- **On the phone.** The microphone is turned into short codes: pairs of loud points in the
+  sound, with the time gap between them. Only the codes are sent, never the audio.
+- **Songs learn at parties.** While a host plays a song with listening on, the codes are kept.
+  A new song's fingerprint waits for an admin, with checks: how many different hosts'
+  recordings line up, the length against the song, how much music the phone heard, and
+  whether it sounds like a song JukeBoB already knows. A party a JukeBoB staff member hosts
+  teaches songs straight away. Once approved, later recordings that line up are added on their
+  own. JukeBoB never plays or downloads songs.
+- **Every song is JukeBoB's own record.** A party's song is looked up by JukeBoB itself on
+  YouTube (and Spotify when its keys are set). The link, title and length are saved in the
+  `songs` table. The pick goes to the official upload ("Artist - Topic", VEVO, official
+  audio/video) of the right length. Covers, live takes, remixes, slowed/8D edits and lyric
+  videos are passed over unless asked for. A host's device never supplies the link.
+- **Charging.** A bid is charged only for the song it was made on.
+  - If JukeBoB knows the song, the party room must have heard 30 seconds of it.
+  - If not yet, the host must have had it marked as playing for 30 seconds by the server's clock.
+  - If the room hears a different known song, the bid isn't charged.
+- **Name that song** (Jukebox tab). 18 seconds of the room are matched against every song
+  JukeBoB has learned.
+
+Engine tests on synthetic songs in noisy, echoey rooms: `node --test worker/test/fingerprint.test.mjs`.
+
+### The song corpus
+
+Anyone signed in registers songs at `/songs.html`. JukeBoB looks up the details itself, and an
+admin (an address in `ADMIN_EMAILS`) checks every registration and every new fingerprint
+there. The admin guide, covering the daily review, building the corpus with listening
+sessions, the limits and how it scales, is [docs/CORPUS.md](docs/CORPUS.md). The code is in
+`worker/corpus.js` and `worker/prints.js`.
 
 ### Tests
 
 The API tests run against a local Worker with an empty database (see the top of the file for the exact command):
 
 ```bash
-npx wrangler dev --port 8787 --local --persist-to .wrangler/test-state --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var ADMIN_EMAILS:staff@gmail.test
+npx wrangler dev --port 8787 --local --persist-to .wrangler/test-state --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var YOUTUBE_API_KEY:test --var YOUTUBE_API_BASE:http://127.0.0.1:8798/youtube/v3 --var FP_HOST_SECONDS:1 --var FP_GRACE_MS:300 --var ADMIN_EMAILS:staff@gmail.test
 node --test --test-concurrency=1 worker/test/api.test.mjs
 ```
 

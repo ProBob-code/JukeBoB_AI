@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0A0C">
+<meta name="robots" content="noindex">
+<title>Teach JukeBoB a song</title>
+<link rel="icon" href="assets/logo-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Permanent+Marker&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="./config.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#FDF9F5;color:#111010;font:16px/1.5 'Space Grotesk',system-ui,sans-serif;-webkit-text-size-adjust:100%}
+a{color:#5A2BD6}
+header{background:#141214 url(/_blob/a3bc1f3103b119acebcba58022aaf7e2) center 35%/cover;border-bottom:4px solid #111010;color:#FDF9F5}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+nav.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;color:#FDF9F5;text-decoration:none;font:24px 'Bowlby One',sans-serif}
+.logo img{width:40px;height:40px;border:3px solid #111010;border-radius:12px;transform:rotate(-6deg);box-shadow:3px 3px 0 #111010}
+.hero{padding:20px 0 44px;display:flex;flex-direction:column;gap:14px}
+.tag{align-self:flex-start;font:19px 'Permanent Marker',cursive;background:#FDF9F5;color:#111010;padding:4px 12px;border:3px solid #111010;transform:rotate(-3deg);box-shadow:4px 4px 0 #FF2E88}
+h1{margin:0;font:400 clamp(34px,6vw,64px)/1 'Bowlby One',sans-serif;text-shadow:4px 4px 0 #111010}
+.hero p{margin:0;max-width:700px;font-size:18px;background:rgba(17,16,16,.8);padding:12px 16px;border-radius:14px}
+main{padding:36px 0 90px;display:flex;flex-direction:column;gap:34px}
+h2{margin:0 0 12px;font:400 26px/1.15 'Bowlby One',sans-serif}
+h3{margin:0;font-size:17px}
+.card{background:#fff;border:3px solid #111010;border-radius:18px;box-shadow:5px 5px 0 #111010;padding:18px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:0;padding:0;list-style:none}
+.steps li{display:flex;gap:10px;align-items:flex-start}
+.num{flex:0 0 34px;height:34px;border:3px solid #111010;border-radius:50%;display:grid;place-items:center;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input,textarea,select{font:inherit;color:#111010;background:#FDF9F5;border:3px solid #111010;border-radius:12px;padding:10px 12px;min-height:46px;min-width:0}
+input[type=search],input.grow{flex:1 1 220px}
+textarea{width:100%;min-height:150px}
+button,.btn{font:700 15px 'Space Grotesk',sans-serif;min-height:46px;padding:0 16px;border:3px solid #111010;border-radius:12px;background:#FDF9F5;color:#111010;cursor:pointer;box-shadow:3px 3px 0 #111010;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111010}
+button:disabled{opacity:.5;cursor:default}
+.pri{background:#FF2E88}.ok{background:#A3E635}.no{background:#FFB4A8}.yel{background:#FFDE59}
+.list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.item{display:flex;gap:12px;align-items:center;background:#fff;border:3px solid #111010;border-radius:14px;padding:10px}
+.item img,.ph{width:56px;height:56px;border-radius:10px;border:2px solid #111010;object-fit:cover;flex:0 0 56px;background:#2EE6FF}
+.meta{flex:1;min-width:0}
+.meta b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.small{font-size:13px;color:#4A4448}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border:2px solid #111010;border-radius:999px;white-space:nowrap}
+.good{background:#A3E635}.check{background:#FFDE59}.bad{background:#FFB4A8}.info{background:#2EE6FF}.mute{background:#E6E0D6}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button[aria-selected=true]{background:#111010;color:#FFDE59}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:#FFDE59;border:3px solid #111010;border-radius:14px;padding:12px}
+.stat b{display:block;font:400 30px 'Bowlby One',sans-serif}
+.q{display:flex;flex-direction:column;gap:10px;background:#fff;border:3px solid #111010;border-radius:16px;padding:14px;box-shadow:4px 4px 0 #111010}
+.checks{margin:0;padding-left:20px;font-size:14px}
+.checks li.w{color:#9A2B00;font-weight:700}
+.fix{display:none;gap:8px;flex-wrap:wrap}
+.fix.on{display:flex}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111010;color:#FDF9F5;padding:12px 18px;border-radius:14px;max-width:min(560px,92vw);font-weight:700;display:none;z-index:9}
+.hide{display:none!important}
+.prog li{font-size:14px}
+@media (max-width:640px){
+  .item{flex-wrap:wrap}
+  .item .meta{flex:1 1 160px}
+  .item>.row,.item>.chip{margin-left:68px}
+  .q .item>.row{justify-content:flex-start!important}
+  .q .row input.grow{flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav class="top">
+      <a class="logo" href="./"><img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="">JUKEBOB</a>
+      <a class="btn pri" href="app.html">Open the app</a>
+    </nav>
+    <div class="hero">
+      <span class="tag">grow the jukebox</span>
+      <h1>Teach JukeBoB a song</h1>
+      <p>Tell JukeBoB which song it should know. JukeBoB looks up the details itself, the JukeBoB team checks them, and JukeBoB learns how the song sounds when it plays at parties. JukeBoB never plays songs or downloads audio.</p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" aria-labelledby="how">
+    <h2 id="how">How a song gets in</h2>
+    <ol class="steps">
+      <li><span class="num" style="background:#FFDE59">1</span><span><b>You register it</b><br><span class="small">Pick it from a search, or type its title and artist. Hosts, guests and the team can all do this.</span></span></li>
+      <li><span class="num" style="background:#2EE6FF">2</span><span><b>JukeBoB looks it up</b><br><span class="small">It finds the official upload on YouTube (and Spotify) and checks the title, artist and length.</span></span></li>
+      <li><span class="num" style="background:#FF2E88">3</span><span><b>An admin checks it</b><br><span class="small">The JukeBoB team approves it or says why not. You see the answer below.</span></span></li>
+      <li><span class="num" style="background:#A3E635">4</span><span><b>It learns by ear</b><br><span class="small">When a host plays it at a party with listening on, JukeBoB learns its sound, and from then on can name it.</span></span></li>
+    </ol>
+  </section>
+
+  <section id="signin" class="card hide">
+    <h2>Sign in first</h2>
+    <p style="margin:0 0 12px">You need a JukeBoB account to register songs. A Party Pass takes a few seconds.</p>
+    <a class="btn pri" href="app.html">Sign in or get a Party Pass</a>
+  </section>
+
+  <section id="add" class="card hide" aria-labelledby="addh">
+    <h2 id="addh">Register a song</h2>
+    <form id="sform" class="row" role="search">
+      <label class="hide" for="sq">Song or artist</label>
+      <input id="sq" type="search" placeholder="Song or artist" autocomplete="off" required>
+      <button class="pri" type="submit">Search</button>
+    </form>
+    <div id="sres" class="list" aria-live="polite"></div>
+    <details style="margin-top:16px">
+      <summary style="cursor:pointer;font-weight:700">Can't find it? Type its title and artist</summary>
+      <form id="tform" class="row" style="margin-top:10px">
+        <input id="tt" class="grow" placeholder="Title" required aria-label="Title">
+        <input id="ta" class="grow" placeholder="Artist" aria-label="Artist">
+        <button class="pri" type="submit">Register</button>
+      </form>
+    </details>
+    <label for="note" class="small" style="display:block;margin-top:14px">A note for the team (optional)</label>
+    <input id="note" class="grow" style="width:100%" maxlength="300" placeholder="Where it's popular, the right version, anything that helps">
+  </section>
+
+  <section id="mine" class="card hide" aria-labelledby="mineh">
+    <h2 id="mineh">Your songs</h2>
+    <p id="left" class="small" style="margin:0"></p>
+    <div id="mlist" class="list"></div>
+  </section>
+
+  <section id="admin" class="hide" aria-labelledby="adminh">
+    <h2 id="adminh">Corpus admin</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="ov" aria-selected="true">Overview</button>
+      <button role="tab" data-tab="queue" aria-selected="false">Review queue <span id="qn"></span></button>
+      <button role="tab" data-tab="corpus" aria-selected="false">Corpus</button>
+      <button role="tab" data-tab="bulk" aria-selected="false">Bulk add</button>
+    </div>
+
+    <div data-pane="ov" class="card">
+      <div id="stats" class="stats"></div>
+      <h3 style="margin-top:20px">Wanted: registered, not heard yet</h3>
+      <p class="small" style="margin:2px 0 0">Most asked for first. Play these at a listening session you host: every song that plays for 30 s or more with listening on is learned straight away.</p>
+      <div id="wanted" class="list"></div>
+      <h3 style="margin-top:20px">Recent decisions</h3>
+      <div id="recent" class="list"></div>
+    </div>
+
+    <div data-pane="queue" class="hide">
+      <div class="row" style="margin-bottom:12px">
+        <select id="qkind" aria-label="Show">
+          <option value="">Everything</option><option value="song">Song details</option><option value="print">Fingerprints</option>
+        </select>
+        <select id="qstatus" aria-label="Status">
+          <option value="pending">Waiting</option><option value="approved">Approved</option><option value="rejected">Turned down</option>
+        </select>
+        <button id="qgood" class="ok" type="button">Approve all marked good</button>
+      </div>
+      <div id="qlist" class="list"></div>
+    </div>
+
+    <div data-pane="corpus" class="card hide">
+      <form id="cform" class="row">
+        <input id="cq" type="search" placeholder="Title or artist" aria-label="Title or artist">
+        <select id="cshow" aria-label="Show">
+          <option value="all">All registered</option><option value="known">Known (has a print)</option><option value="wanted">Wanted (no print yet)</option><option value="pending">Waiting for a check</option>
+        </select>
+        <button type="submit">Show</button>
+      </form>
+      <div id="clist" class="list"></div>
+    </div>
+
+    <div data-pane="bulk" class="card hide">
+      <p style="margin:0 0 8px">One song a line: <b>Artist - Title</b>, or a YouTube link. Songs you add are registered straight away when their checks pass; the rest wait in the queue.</p>
+      <p class="small" style="margin:0 0 10px">YouTube's free quota is 10,000 units a day. A title costs about 100 (a search), a link about 1. Keep this tab open while it runs.</p>
+      <textarea id="btext" placeholder="Nova Lights - Sunset Drive&#10;https://music.youtube.com/watch?v=..."></textarea>
+      <div class="row" style="margin-top:10px"><button id="bgo" class="pri" type="button">Register them</button><button id="bstop" type="button" disabled>Stop</button><span id="bsum" class="small"></span></div>
+      <ol id="bprog" class="prog"></ol>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  var API = (window.JUKEBOB_API || '').replace(/\/$/, '');
+  var token = ''; try { token = localStorage.getItem('jb_token') || ''; } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); };
+
+  // build elements from text only: titles come from YouTube and are never treated as HTML
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === 'text') el.textContent = attrs[k];
+      else if (k === 'on') for (var ev in attrs.on) el.addEventListener(ev, attrs.on[ev]);
+      else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) el.setAttribute(k, attrs[k]);
+    }
+    for (var i = 2; i < arguments.length; i++) { var c = arguments[i]; if (c === null || c === undefined || c === false) continue; el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }
+    return el;
+  }
+  var clear = function (el) { while (el.firstChild) el.removeChild(el.firstChild); return el; };
+  var tt;
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(function () { t.style.display = 'none'; }, 4200); }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var hd = {}; if (token) hd.Authorization = 'Bearer ' + token;
+    if (opts.body) hd['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: hd, body: opts.body ? JSON.stringify(opts.body) : undefined })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (r.ok) return j || {};
+          var e = new Error(j && typeof j.detail === 'string' ? j.detail : "Can't reach JukeBoB right now. Try again in a minute."); e.status = r.status; throw e;
+        });
+      }, function () { throw new Error("Can't reach JukeBoB right now. Check your connection and try again."); });
+  }
+  var mins = function (s) { s = s | 0; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  var when = function (t) { return t ? new Date(t * 1000).toLocaleString() : ''; };
+  var thumb = function (s) { return s.thumb ? h('img', { src: s.thumb, alt: '', loading: 'lazy' }) : h('span', { class: 'ph', 'aria-hidden': 'true' }); };
+  var links = function (s) {
+    return h('span', { class: 'row', style: 'gap:6px' },
+      s.url ? h('a', { href: s.url, target: '_blank', rel: 'noopener', class: 'small' }, 'YouTube Music') : null,
+      s.spotify ? h('a', { href: s.spotify, target: '_blank', rel: 'noopener', class: 'small' }, 'Spotify') : null);
+  };
+  function songState(s) {
+    if (s.known) return h('span', { class: 'chip good' }, 'Known · JukeBoB can name it');
+    if (s.status === 'registered') return h('span', { class: 'chip info' }, 'Registered · learning at parties');
+    if (s.status === 'pending') return h('span', { class: 'chip check' }, 'Waiting for the team');
+    if (s.status === 'rejected') return h('span', { class: 'chip bad' }, 'Turned down');
+    return h('span', { class: 'chip mute' }, 'Not registered');
+  }
+
+  // ------------------------------------------------------------ registering
+  function register(body, btn) {
+    if (btn) btn.disabled = true;
+    var note = $('note').value.trim(); if (note) body.note = note;
+    return api('/api/v1/songs/register', { body: body }).then(function (j) {
+      var t = j.song.title + (j.song.artist ? ' by ' + j.song.artist : '');
+      toast(j.status === 'registered' ? (j.song.known ? t + ' is already known.' : t + ' is registered. It learns when it plays at a party.')
+        : j.status === 'rejected' ? 'The team turned ' + t + ' down' + (j.reason ? ': ' + j.reason : '.')
+        : 'Thanks. ' + t + ' is waiting for the team to check it.');
+      loadMine(); if (isStaff) loadOverview();
+      return j;
+    }).catch(function (e) { toast(e.message); throw e; }).finally(function () { if (btn) btn.disabled = false; });
+  }
+
+  $('sform').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var q = $('sq').value.trim(), box = clear($('sres'));
+    if (!q) return;
+    box.appendChild(h('span', { class: 'small' }, 'Searching…'));
+    api('/api/v1/music/search?q=' + encodeURIComponent(q) + '&n=8').then(function (j) {
+      clear(box);
+      if (!j.items.length) { box.appendChild(h('span', { class: 'small' }, 'Nothing found. Try the title and artist below.')); return; }
+      j.items.forEach(function (it) {
+        var b = h('button', { type: 'button', class: 'pri' }, 'Register');
+        b.addEventListener('click', function () { register({ sid: it.id }, b).then(function () { b.textContent = 'Sent'; }, function () {}); });
+        box.appendChild(h('div', { class: 'item' }, thumb(it), h('div', { class: 'meta' }, h('b', { text: it.t }), h('span', { class: 'small', text: (it.a || '') + (it.d ? ' · ' + mins(it.d) : '') })), b));
+      });
+    }).catch(function (e) { clear(box); toast(e.message); });
+  });
+  $('tform').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    register({ title: $('tt').value.trim(), artist: $('ta').value.trim() }, ev.submitter).then(function () { $('tt').value = ''; $('ta').value = ''; }, function () {});
+  });
+
+  function loadMine() {
+    return api('/api/v1/me/songs').then(function (j) {
+      $('left').textContent = j.left_today === null ? 'No daily limit for the JukeBoB team.' : 'You can register ' + j.left_today + ' more today.';
+      var box = clear($('mlist'));
+      if (!j.songs.length && !j.prints.length) box.appendChild(h('span', { class: 'small' }, 'Nothing yet. Register a song above.'));
+      j.songs.forEach(function (s) {
+        box.appendChild(h('div', { class: 'item' }, thumb(s), h('div', { class: 'meta' }, h('b', { text: s.title }), h('span', { class: 'small', text: s.artist }),
+          s.reason ? h('div', { class: 'small', text: 'Why: ' + s.reason }) : null), songState(s)));
+      });
+      j.prints.forEach(function (p) {
+        box.appendChild(h('div', { class: 'item' }, h('span', { class: 'ph', style: 'background:#FFDE59', 'aria-hidden': 'true' }),
+          h('div', { class: 'meta' }, h('b', { text: p.title || p.sid }), h('span', { class: 'small', text: 'Learned at your party' + (p.reason ? ' · ' + p.reason : '') })),
+          h('span', { class: 'chip ' + (p.status === 'approved' ? 'good' : p.status === 'rejected' ? 'bad' : 'check') }, p.status === 'approved' ? 'Approved' : p.status === 'rejected' ? 'Turned down' : 'Waiting for the team')));
+      });
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  // ------------------------------------------------------------ admin
+  var isStaff = false;
+  document.querySelectorAll('[role=tab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[role=tab]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+      document.querySelectorAll('[data-pane]').forEach(function (p) { p.classList.toggle('hide', p.getAttribute('data-pane') !== b.getAttribute('data-tab')); });
+      ({ ov: loadOverview, queue: loadQueue, corpus: loadCorpus })[b.getAttribute('data-tab')] && ({ ov: loadOverview, queue: loadQueue, corpus: loadCorpus })[b.getAttribute('data-tab')]();
+    });
+  });
+
+  function loadOverview() {
+    return api('/api/v1/admin/corpus').then(function (j) {
+      var waiting = j.queue.song.good + j.queue.song.check + j.queue.song.bad + j.queue.print.good + j.queue.print.check + j.queue.print.bad;
+      $('qn').textContent = waiting ? '(' + waiting + ')' : '';
+      var st = clear($('stats'));
+      [['Known songs', j.known, 'JukeBoB can name these'], ['Registered', j.songs.registered, 'details checked'], ['Waiting', waiting, j.queue.print.good + j.queue.song.good + ' marked good'],
+        ['Learned today', j.learned_today, 'new prints'], ['Index rows', j.index_rows, (j.limits.index_rows_per_song || 0) + ' a song']].forEach(function (s) {
+        st.appendChild(h('div', { class: 'stat' }, h('span', { class: 'small', text: s[0] }), h('b', { text: String(s[1]) }), h('span', { class: 'small', text: s[2] })));
+      });
+      var w = clear($('wanted'));
+      if (!j.wanted.length) w.appendChild(h('span', { class: 'small' }, 'Every registered song has a print.'));
+      j.wanted.forEach(function (s) { w.appendChild(h('div', { class: 'item' }, thumb(s), h('div', { class: 'meta' }, h('b', { text: s.title }), h('span', { class: 'small', text: s.artist + ' · ' + s.asks + ' asked' })), links(s))); });
+      var r = clear($('recent'));
+      if (!j.recent.length) r.appendChild(h('span', { class: 'small' }, 'No decisions yet.'));
+      j.recent.forEach(function (l) { r.appendChild(h('div', { class: 'small', text: when(l.t) + ' · ' + l.who + ' · ' + l.action + ' · ' + l.sid + (l.note ? ' · ' + l.note : '') })); });
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  function checkList(it) {
+    var c = it.checks || {}, out = [];
+    var add = function (warn, text) { out.push(h('li', { class: warn ? 'w' : '' }, text)); };
+    if (it.kind === 'song') {
+      if (c.found === false) add(true, 'Not found on YouTube any more');
+      else if (c.found === null) add(true, "YouTube didn't answer; check the link yourself");
+      if (c.embeddable === false) add(true, "Its owner doesn't allow it on other sites");
+      add(!c.official, c.official === 'topic' ? "From the artist's official channel (" + c.channel + ')' : c.official ? 'An official upload (' + c.channel + ')' : 'Not from an official channel (' + (c.channel || '?') + ')');
+      if (c.yt_title && c.yt_title !== it.song.title) add(false, 'YouTube title: ' + c.yt_title);
+      if (c.flags && c.flags.length) add(true, 'Title says: ' + c.flags.join(', '));
+      if (c.dupes && c.dupes.length) add(true, 'Same title and artist as ' + c.dupes.join(', '));
+      add(!c.length_ok, 'Length ' + mins(c.dur) + (c.length_ok ? '' : ': unusual for a song'));
+      add(false, c.spotify ? 'Found on Spotify too' : 'No Spotify link');
+    } else {
+      add(c.hosts < 2, c.hosts >= 2 ? c.hosts + " different hosts' recordings line up" : 'Only one host has played it so far' + (c.takes > 1 ? ' (' + c.takes + " recordings, they don't line up)" : ''));
+      add(c.too_long, 'Longest recording ' + mins(c.secs) + ' of a ' + mins(c.dur) + ' song' + (c.too_long ? ': longer than the song, so probably not just this song' : ''));
+      add(c.quiet, c.density + ' codes a second' + (c.quiet ? ': the phone barely heard music' : ''));
+      if (c.sounds_like) add(true, 'Sounds like ' + c.sounds_like.title + ' by ' + c.sounds_like.artist + ', a song JukeBoB already knows');
+      if (c.staff) add(false, 'Recorded at a party the JukeBoB team hosted');
+    }
+    return h.apply(null, ['ul', { class: 'checks' }].concat(out));
+  }
+
+  function decide(it, body, el) {
+    el.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    return api('/api/v1/admin/submissions/' + it.id, { body: body }).then(function () {
+      el.remove(); toast(body.action === 'approve' ? 'Approved.' : 'Turned down.'); loadOverview();
+    }).catch(function (e) { el.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); toast(e.message); throw e; });
+  }
+
+  var queueItems = [];
+  function loadQueue() {
+    var status = $('qstatus').value;
+    return api('/api/v1/admin/submissions?status=' + status + '&kind=' + $('qkind').value).then(function (j) {
+      queueItems = j.items;
+      var box = clear($('qlist'));
+      $('qgood').classList.toggle('hide', status !== 'pending');
+      if (!j.items.length) box.appendChild(h('div', { class: 'card small' }, status === 'pending' ? 'Nothing waiting. Nice.' : 'Nothing here.'));
+      j.items.forEach(function (it) {
+        var s = it.song, el = h('div', { class: 'q' });
+        var head = h('div', { class: 'item', style: 'border:0;padding:0' }, thumb(s),
+          h('div', { class: 'meta' }, h('b', { text: s.title || it.sid }), h('span', { class: 'small', text: s.artist + ' · ' + it.sid }), links(s)),
+          h('span', { class: 'row', style: 'gap:6px;justify-content:flex-end' },
+            h('span', { class: 'chip mute' }, it.kind === 'song' ? 'Song details' : 'Fingerprint'),
+            h('span', { class: 'chip ' + it.verdict }, it.verdict === 'good' ? 'Looks good' : it.verdict === 'bad' ? 'Problem' : 'Have a look')));
+        el.appendChild(head);
+        el.appendChild(h('span', { class: 'small', text: (it.kind === 'song' ? 'Registered by ' : 'Host: ') + (it.who || '?') + ' (' + it.role + ')' +
+          (it.kind === 'song' ? ' · ' + it.asks + (it.asks === 1 ? ' person asked' : ' people asked') : '') + ' · ' + when(it.updated) }));
+        if (it.note) el.appendChild(h('span', { class: 'small', text: 'Note: ' + it.note }));
+        el.appendChild(checkList(it));
+        if (it.reason) el.appendChild(h('span', { class: 'small', text: (it.status === 'rejected' ? 'Why: ' : '') + it.reason }));
+        if (status === 'pending') {
+          var reason = h('input', { class: 'grow', placeholder: 'Why not? (they will see this)', maxlength: '300', 'aria-label': 'Reason' });
+          var fix = h('div', { class: 'fix' },
+            h('input', { class: 'grow', value: s.title, 'aria-label': 'Title', 'data-k': 'title' }),
+            h('input', { class: 'grow', value: s.artist, 'aria-label': 'Artist', 'data-k': 'artist' }),
+            h('input', { class: 'grow', placeholder: 'Right YouTube link (optional)', 'aria-label': 'Right YouTube link', 'data-k': 'yt' }));
+          var acts = h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'ok', on: { click: function () {
+              var b = { action: 'approve' };
+              if (fix.classList.contains('on')) fix.querySelectorAll('input').forEach(function (i) { var v = i.value.trim(); if (v && v !== s[i.getAttribute('data-k')]) b[i.getAttribute('data-k')] = v; });
+              decide(it, b, el).catch(function () {});
+            } } }, 'Approve'),
+            it.kind === 'song' ? h('button', { type: 'button', on: { click: function () { fix.classList.toggle('on'); } } }, 'Fix details') : null,
+            reason,
+            h('button', { type: 'button', class: 'no', on: { click: function () {
+              if (!reason.value.trim()) { reason.focus(); toast('Say why, so the person who sent it knows.'); return; }
+              decide(it, { action: 'reject', reason: reason.value.trim() }, el).catch(function () {});
+            } } }, 'Turn down'));
+          el.appendChild(fix); el.appendChild(acts);
+        }
+        box.appendChild(el);
+      });
+    }).catch(function (e) { toast(e.message); });
+  }
+  $('qkind').addEventListener('change', loadQueue);
+  $('qstatus').addEventListener('change', loadQueue);
+  $('qgood').addEventListener('click', function () {
+    var good = queueItems.filter(function (i) { return i.verdict === 'good'; });
+    if (!good.length) { toast('Nothing marked good right now.'); return; }
+    if (!confirm('Approve ' + good.length + ' marked good?')) return;
+    var btn = $('qgood'); btn.disabled = true;
+    good.reduce(function (p, it) { return p.then(function () { return api('/api/v1/admin/submissions/' + it.id, { body: { action: 'approve' } }).catch(function () {}); }); }, Promise.resolve())
+      .then(function () { btn.disabled = false; toast('Done.'); loadQueue(); loadOverview(); });
+  });
+
+  function loadCorpus() {
+    return api('/api/v1/admin/songs?show=' + $('cshow').value + '&q=' + encodeURIComponent($('cq').value.trim())).then(function (j) {
+      var box = clear($('clist'));
+      if (!j.songs.length) box.appendChild(h('span', { class: 'small' }, 'No songs.'));
+      j.songs.forEach(function (s) {
+        var rm = s.known ? h('button', { type: 'button', class: 'no', on: { click: function () {
+          var why = prompt('Remove the fingerprint of ' + s.title + '? JukeBoB stops naming it until it learns it again. Why?');
+          if (!why) return;
+          api('/api/v1/admin/songs/' + encodeURIComponent(s.id) + '/print?reason=' + encodeURIComponent(why), { method: 'DELETE' }).then(function () { toast('Removed.'); loadCorpus(); }).catch(function (e) { toast(e.message); });
+        } } }, 'Remove print') : null;
+        box.appendChild(h('div', { class: 'item' }, thumb(s), h('div', { class: 'meta' }, h('b', { text: s.title }),
+          h('span', { class: 'small', text: s.artist + ' · ' + mins(s.dur) + ' · ' + s.asks + ' asked' + (s.known ? ' · heard at ' + s.hosts + ' parties' : '') }), links(s)), songState(s), rm));
+      });
+    }).catch(function (e) { toast(e.message); });
+  }
+  $('cform').addEventListener('submit', function (ev) { ev.preventDefault(); loadCorpus(); });
+
+  // bulk add: one request at a time, in this tab
+  var stop = false;
+  $('bstop').addEventListener('click', function () { stop = true; });
+  $('bgo').addEventListener('click', function () {
+    var lines = $('btext').value.split(/\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length) return;
+    var prog = clear($('bprog')), n = { ok: 0, wait: 0, fail: 0 };
+    stop = false; $('bgo').disabled = true; $('bstop').disabled = false;
+    var sum = function () { $('bsum').textContent = n.ok + ' registered · ' + n.wait + ' waiting · ' + n.fail + ' not found'; };
+    lines.reduce(function (p, line) {
+      return p.then(function () {
+        if (stop) return;
+        var li = h('li', { text: line + ' …' }); prog.appendChild(li);
+        var yt = /(?:v=|youtu\.be\/)([\w-]{11})/.exec(line), body;
+        if (yt) body = { sid: 'yt:' + yt[1] };
+        else { var m = line.split(/\s+[-–—]\s+/); body = m.length >= 2 ? { artist: m[0], title: m.slice(1).join(' - ') } : { title: line }; }
+        return api('/api/v1/songs/register', { body: body }).then(function (j) {
+          if (j.status === 'registered') n.ok++; else n.wait++;
+          li.textContent = line + ' → ' + j.song.title + ' by ' + j.song.artist + ' · ' + (j.status === 'registered' ? 'registered' : j.status === 'rejected' ? 'turned down before' : 'waiting for a check');
+        }, function (e) { n.fail++; li.textContent = line + ' → ' + e.message; li.style.color = '#9A2B00'; if (e.status === 502 || e.status === 503) stop = true; }).then(sum);
+      });
+    }, Promise.resolve()).then(function () { $('bgo').disabled = false; $('bstop').disabled = true; loadOverview(); toast(stop ? 'Stopped.' : 'All done.'); });
+  });
+
+  // ------------------------------------------------------------ start
+  if (!token) { $('signin').classList.remove('hide'); return; }
+  api('/api/v1/me').then(function (j) {
+    $('add').classList.remove('hide'); $('mine').classList.remove('hide');
+    isStaff = !!j.user.staff;
+    if (isStaff) { $('admin').classList.remove('hide'); loadOverview(); }
+    loadMine();
+    if (location.hash === '#add') $('sq').focus();
+  }).catch(function (e) {
+    if (e.status === 401) { $('signin').classList.remove('hide'); try { localStorage.removeItem('jb_token'); } catch (x) {} } else toast(e.message);
+  });
+})();
+</script>
+</body>
+</html>
