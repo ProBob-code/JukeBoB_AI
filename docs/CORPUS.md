@@ -1,13 +1,13 @@
-# The JukeBoB song corpus: admin guide
+# The JukeBoBs song corpus: admin guide
 
-The corpus is every song JukeBoB knows. A song has two parts, and an admin checks both:
+The corpus is every song JukeBoBs knows. A song has two parts, and an admin checks both:
 
 | Part | What it is | Where it comes from |
 |---|---|---|
-| **Details** | Title, artist, length, the YouTube Music link, the Spotify link | JukeBoB looks them up itself on YouTube and Spotify, through their official APIs |
+| **Details** | Title, artist, length, the YouTube Music link, the Spotify link | JukeBoBs looks them up itself on YouTube and Spotify, through their official APIs |
 | **Fingerprint** | Short codes describing how the song sounds | Learned by ear at parties: the host's phone hears the song from the speakers |
 
-JukeBoB never plays songs, never downloads audio and never takes audio from YouTube or
+JukeBoBs never plays songs, never downloads audio and never takes audio from YouTube or
 Spotify. It only reads the details from their official APIs. The sound is learned from the
 room, the same way the app later recognises it. Phones send codes, never recordings, and the
 codes can't be turned back into sound.
@@ -20,7 +20,7 @@ codes can't be turned back into sound.
   it adds one to that item's "people asked" count, so the queue shows demand.
 - **Every host** teaches fingerprints without doing anything extra. When a song plays for at
   least 30 s with listening on, the recording ("take") goes to that song.
-- **The JukeBoB team** does both, and its work skips the queue when the checks pass: a staff
+- **The JukeBoBs team** does both, and its work skips the queue when the checks pass: a staff
   member's registration is approved straight away, and so is a take from a party a staff
   member hosted.
 
@@ -30,7 +30,7 @@ Everything else waits for an admin.
 
 1. In the Cloudflare dashboard, open Workers → jukebob-ai → Settings → Variables and secrets.
    Set `ADMIN_EMAILS` to the team's Google addresses, separated by commas.
-2. Sign in to JukeBoB with Google using one of those addresses. You can also connect Google
+2. Sign in to JukeBoBs with Google using one of those addresses. You can also connect Google
    to an existing Party Pass from the profile screen.
 3. Open `/songs.html`. Admins see a **Corpus admin** section below their own songs.
 
@@ -50,11 +50,11 @@ first within each verdict.
 | Check | What to do |
 |---|---|
 | From the artist's official channel (Topic) or an official upload (VEVO, "Official Audio/Video") | This is what you want. |
-| Not from an official channel | Search YouTube Music for the official upload. If you find it, use **Fix details** and paste its link: JukeBoB moves the song and its asks to that video and turns the old one down. |
+| Not from an official channel | Search YouTube Music for the official upload. If you find it, use **Fix details** and paste its link: JukeBoBs moves the song and its asks to that video and turns the old one down. |
 | Title says: live, cover, remix, lyrics, slowed... | It's probably not the studio song. Replace it with the official upload, or turn it down. If it really is a famous live version people ask for, approve it. |
-| Same title and artist as another song | It's a duplicate. Turn it down with the reason "Already in JukeBoB". |
+| Same title and artist as another song | It's a duplicate. Turn it down with the reason "Already in JukeBoBs". |
 | Length is unusual (under 1 minute or over 15) | It's probably a short clip, a full album or a mix. Turn it down. |
-| YouTube title differs from the stored title | JukeBoB removed "(Official Video)" and similar from the title. Use **Fix details** if the result is wrong. |
+| YouTube title differs from the stored title | JukeBoBs removed "(Official Video)" and similar from the title. Use **Fix details** if the result is wrong. |
 
 ### Fingerprint items
 
@@ -64,13 +64,13 @@ first within each verdict.
 | Only one host so far | Approve it if you trust that host or the song is clearly right. Otherwise wait: the item updates itself when another party plays the song. |
 | Longer than the song | The host left the song marked while something else played. Turn it down. |
 | Few codes a second | The phone was too far from the speaker, or the room was too loud. Turn it down. |
-| Sounds like another song JukeBoB already knows | The host marked the wrong song. Turn it down and name the song it really was. |
+| Sounds like another song JukeBoBs already knows | The host marked the wrong song. Turn it down and name the song it really was. |
 
 Once a fingerprint is approved, every later recording of that song that lines up with it is
 added automatically. A recording that doesn't line up is dropped and counted as "differs" on
 the song. If a song's "differs" count keeps rising, check its print.
 
-**Removing a print.** If JukeBoB keeps naming a song wrongly, open **Corpus**, find the song
+**Removing a print.** If JukeBoBs keeps naming a song wrongly, open **Corpus**, find the song
 and press **Remove print**. The song keeps its details and learns again the next time it
 plays.
 
@@ -135,15 +135,15 @@ song.
 The engine (`frontend/fingerprint.js`) stays the same at every stage. Only where the index
 lives changes.
 
-## What makes JukeBoB rich in data
+## What makes JukeBoBs rich in data
 
-Shazam knows what people *wonder about*. JukeBoB knows what people *actually play and pay
+Shazam knows what people *wonder about*. JukeBoBs knows what people *actually play and pay
 for* at parties:
 
 - songs played to at least 30 s, by city, venue type, day and hour (the played list comes from
   what the AI hears, so it is real);
 - what crowds request and bid on, and what wins;
-- songs people asked for that JukeBoB didn't know yet (the wanted list and the asks count);
+- songs people asked for that JukeBoBs didn't know yet (the wanted list and the asks count);
 - which versions of a song are actually played (studio, remix, live).
 
 Rules for using it:
@@ -156,7 +156,7 @@ Rules for using it:
 - **Codes, not audio.** Phones never send sound. Waiting takes are deleted after 14 days or
   once they become part of a print, and turned-down takes are deleted at once.
 - **Deletion.** When someone deletes their account, delete their registrations' "asked by"
-  rows too. Songs and prints are JukeBoB's and stay.
+  rows too. Songs and prints are JukeBoBs' and stay.
 
 ## Rights
 
@@ -165,7 +165,7 @@ Rules for using it:
 - Fingerprints are learned from songs heard in a room. Before any deal to fingerprint audio
   supplied by labels, get a written licence and a legal review.
 - Playing music at a public event needs a public performance licence (in India, from PPL and
-  IPRS). That is the venue's or host's responsibility, not JukeBoB's. Say so in the Terms.
+  IPRS). That is the venue's or host's responsibility, not JukeBoBs'. Say so in the Terms.
 
 ## API (for scripts)
 

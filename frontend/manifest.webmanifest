@@ -1,6 +1,6 @@
 {
-  "name": "JukeBoB",
-  "short_name": "JukeBoB",
+  "name": "JukeBoBs",
+  "short_name": "JukeBoBs",
   "description": "Your party. Everyone's playlist.",
   "start_url": "app.html",
   "scope": "./",

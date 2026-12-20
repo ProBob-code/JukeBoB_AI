@@ -1,4 +1,4 @@
-// JukeBoB on Cloudflare Workers: the website (frontend/, static files) and the API in one Worker.
+// JukeBoBs on Cloudflare Workers: the website (frontend/, static files) and the API in one Worker.
 //
 //   /api/v1/...      accounts, wallets, parties, song search and "name that song" (this file)
 //   /ws/v1/party/X   the live party room, one PartyRoom Durable Object per party (party.js)
@@ -163,7 +163,7 @@ route('POST', '/api/v1/me/google', async (env, request) => {
   const info = await verifyGoogle(env, (await body(request)).credential);
   const db = env.DB, sub = info.sub, email = str(info.email).toLowerCase() || null;
   const other = await db.prepare('SELECT id FROM users WHERE (google = ?1 OR (?2 IS NOT NULL AND email = ?2)) AND id <> ?3').bind(sub, email, u.id).first();
-  if (other) throw new ApiError(409, 'That Google account already has its own JukeBoB account. Sign out and use Continue with Google to open it.');
+  if (other) throw new ApiError(409, 'That Google account already has its own JukeBoBs account. Sign out and use Continue with Google to open it.');
   if (u.google && u.google !== sub) throw new ApiError(409, 'This account is already connected to a different Google account.');
   await db.prepare('UPDATE users SET google = ?, picture = ?, email = COALESCE(?, email) WHERE id = ?').bind(sub, str(info.picture), email, u.id).run();
   return { user: await publicUser(db, env, await getUser(db, u.id)) };
@@ -217,7 +217,7 @@ route('POST', '/api/v1/wallet/topup', async (env, request) => {
 
 route('GET', '/api/v1/music/search', (env, request, url) => musicSearch(env, url));
 
-// JukeBoB's own song recognition: the phone sends codes from 15-20 s of the room (never audio).
+// JukeBoBs' own song recognition: the phone sends codes from 15-20 s of the room (never audio).
 route('POST', '/api/v1/recognize', async (env, request) => {
   await needUser(env, request);
   let codes;
@@ -267,7 +267,7 @@ route('POST', '/api/v1/parties/([A-Za-z0-9]{1,12})/end', async (env, request, ur
 });
 
 // ---------------------------------------------------------------- the song corpus
-// Anyone signed in registers a song (JukeBoB looks its details up itself); an admin checks it.
+// Anyone signed in registers a song (JukeBoBs looks its details up itself); an admin checks it.
 route('POST', '/api/v1/songs/register', async (env, request) => registerSong(env, await needUser(env, request), await body(request)));
 route('GET', '/api/v1/me/songs', async (env, request) => mySongs(env, await needUser(env, request)));
 
@@ -303,7 +303,7 @@ route('GET', '/api/v1/admin/overview', async (env, request) => {
   };
 });
 
-// WTPT: approved events that haven't started yet (added by the JukeBoB team).
+// WTPT: approved events that haven't started yet (added by the JukeBoBs team).
 route('GET', '/api/wtpt/approved-events', async (env, request, url) => {
   const city = (url.searchParams.get('city') || '').toLowerCase();
   const rows = (await env.DB.prepare('SELECT data, city, event_datetime FROM events WHERE approved = 1').all()).results;

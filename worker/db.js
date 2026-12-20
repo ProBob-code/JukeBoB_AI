@@ -35,7 +35,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS key_fails (ip TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS key_fails_ip ON key_fails (ip, t)`,
   `CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, data TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, city TEXT NOT NULL DEFAULT '', event_datetime TEXT NOT NULL DEFAULT '')`,
-  // JukeBoB's song catalogue, filled only by JukeBoB's own look-ups on YouTube and Spotify
+  // JukeBoBs' song catalogue, filled only by JukeBoBs' own look-ups on YouTube and Spotify
   // (music.js). status: listed (seen in a search), pending (someone registered it and an admin
   // has to check it), registered (an admin checked the details) or rejected. known is 1 once an
   // admin approved a fingerprint for it (prints.js); fp_index holds 1 code in 8 of each known
@@ -104,7 +104,7 @@ export function newUserStmts(db, { id, name, email = null, color = '#FF2E88' }) 
   const t = now();
   return [
     db.prepare('INSERT INTO users (id, name, email, color, created, free) VALUES (?, ?, ?, ?, ?, ?)').bind(id, name, email, color, t, SIGNUP_GIFT),
-    db.prepare('INSERT INTO ledger (uid, t, text, amt, kind) VALUES (?, ?, ?, ?, ?)').bind(id, t, 'Welcome gift from JukeBoB', '+' + SIGNUP_GIFT + ' free', 'free'),
+    db.prepare('INSERT INTO ledger (uid, t, text, amt, kind) VALUES (?, ?, ?, ?, ?)').bind(id, t, 'Welcome gift from JukeBoBs', '+' + SIGNUP_GIFT + ' free', 'free'),
   ];
 }
 

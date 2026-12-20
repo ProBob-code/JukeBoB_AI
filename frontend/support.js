@@ -1,5 +1,5 @@
 /*
- * support.js · JukeBoB design-component runtime
+ * support.js · JukeBoBs design-component runtime
  *
  * Renders the prototype's .dc.html files (exported from Claude Design) unchanged in a normal
  * browser, so the live UI is pixel-for-pixel the prototype.

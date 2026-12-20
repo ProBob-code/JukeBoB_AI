@@ -1,12 +1,12 @@
-# 🎵 JukeBoB - New User Walkthrough
+# 🎵 JukeBoBs - New User Walkthrough
 
-Welcome to **JukeBoB** - Your Ultimate Party Entertainment Hub! This walkthrough will guide you through the entire project from a new user's perspective.
+Welcome to **JukeBoBs** - Your Ultimate Party Entertainment Hub! This walkthrough will guide you through the entire project from a new user's perspective.
 
 ---
 
-## 📋 What is JukeBoB?
+## 📋 What is JukeBoBs?
 
-JukeBoB is a comprehensive entertainment platform designed for parties and social gatherings. It combines three exciting features into one:
+JukeBoBs is a comprehensive entertainment platform designed for parties and social gatherings. It combines three exciting features into one:
 
 | Feature | Description |
 |---------|-------------|
@@ -27,7 +27,7 @@ JukeBoB_AI/
 │   ├── index.html       # Multi-section web UI
 │   ├── styles.css       # Theme-based styling (3 themes!)
 │   ├── app.js           # Navigation & business logic
-│   ├── logo.png         # JUKEBOB branding
+│   ├── logo.png         # JUKEBOBs branding
 │   └── icon.png         # JB favicon
 ├── 📂 flutter_app/       # Cross-platform mobile app
 │   └── lib/
@@ -148,7 +148,7 @@ Mix tracks like a pro with the dual turntable interface!
 
 ## 💰 Payment System
 
-JukeBoB includes a complete tip and payment system:
+JukeBoBs includes a complete tip and payment system:
 
 | Feature | Details |
 |---------|---------|

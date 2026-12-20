@@ -1,7 +1,7 @@
-// One SongPrint Durable Object per song (by its JukeBoB id, yt:VIDEO_ID): what JukeBoB has
+// One SongPrint Durable Object per song (by its JukeBoBs id, yt:VIDEO_ID): what JukeBoBs has
 // learned that song sounds like.
 //
-// Songs are learned by ear at parties, never downloaded or played by JukeBoB. While a host
+// Songs are learned by ear at parties, never downloaded or played by JukeBoBs. While a host
 // plays a song on their own speakers with listening on, the host's phone sends codes (never
 // audio) to the party room; when the song ends the room hands the whole recording (a "take")
 // to this object.
@@ -10,8 +10,8 @@
 // and the song has one item in the admin queue (D1 submissions, kind 'print') with checks:
 // how many different hosts' takes line up with each other, how long the take is against the
 // song's length on YouTube, how dense the codes are (a quiet room gives few), and whether it
-// sounds like a different song JukeBoB already knows. Approving builds the song's reference
-// from the takes that agree and indexes it for "name that song". A take from a party a JukeBoB
+// sounds like a different song JukeBoBs already knows. Approving builds the song's reference
+// from the takes that agree and indexes it for "name that song". A take from a party a JukeBoBs
 // staff member hosted is approved on arrival when its checks pass: that is how the team
 // teaches songs in its own listening sessions.
 //
@@ -81,7 +81,7 @@ export class SongPrint extends DurableObject {
 
   /**
    * A host's recording of this song (times in frames of the song as the host played it).
-   * staff: the party's host is on the JukeBoB team. Returns { known, added, pending, why }.
+   * staff: the party's host is on the JukeBoBs team. Returns { known, added, pending, why }.
    */
   async addTake(sid, uid, party, codes, staff = false) {
     const sql = this.ctx.storage.sql;
@@ -118,7 +118,7 @@ export class SongPrint extends DurableObject {
     const checks = await this.checks(sid, song, cand);
     await this.queue(sid, cand, checks);
     if (cand.staff && checks.verdict !== 'bad') {
-      await this.approve(sid, cand.staffUid, 'auto: hosted by the JukeBoB team');
+      await this.approve(sid, cand.staffUid, 'auto: hosted by the JukeBoBs team');
       return { known: true, added: true, auto: true };
     }
     return { known: false, added: false, pending: true, hosts: cand.hosts };

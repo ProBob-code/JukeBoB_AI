@@ -1,7 +1,7 @@
-// JukeBoB fingerprint: turns sound into short codes, and lines codes up to tell songs apart.
+// JukeBoBs fingerprint: turns sound into short codes, and lines codes up to tell songs apart.
 //
 // Same file runs on the phone (making codes from the microphone), in the Worker (matching
-// codes against songs JukeBoB knows) and in the tests. No audio ever leaves the phone: only
+// codes against songs JukeBoBs knows) and in the tests. No audio ever leaves the phone: only
 // the codes do, and a song cannot be rebuilt from them.
 //
 // How it works:

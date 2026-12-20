@@ -1,4 +1,4 @@
-// Tests for JukeBoB's own fingerprint (frontend/fingerprint.js), on synthetic songs played in
+// Tests for JukeBoBs' own fingerprint (frontend/fingerprint.js), on synthetic songs played in
 // synthetic rooms (synth.mjs): echo, a cheap microphone, crowd chatter and noise louder than
 // the song. Run: node --test worker/test/fingerprint.test.mjs
 import { test } from 'node:test';
