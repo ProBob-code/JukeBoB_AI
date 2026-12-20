@@ -1,4 +1,4 @@
-// Cloudflare Workers: one Worker for the whole of JukeBoB.
+// Cloudflare Workers: one Worker for the whole of JukeBoBs.
 // - frontend/ is served as static files (the website and the web app).
 // - /api/* and /ws/* run worker/index.js: accounts, coins, parties, search, recognition.
 // - D1 database "jukebob" keeps accounts, wallets, holds, parties and the song catalogue.

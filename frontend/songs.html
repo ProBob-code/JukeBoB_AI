@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0A0C">
 <meta name="robots" content="noindex">
-<title>Teach JukeBoB a song</title>
+<title>Teach JukeBoBs a song</title>
 <link rel="icon" href="assets/logo-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Permanent+Marker&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -72,13 +72,13 @@ button:disabled{opacity:.5;cursor:default}
 <header>
   <div class="wrap">
     <nav class="top">
-      <a class="logo" href="./"><img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="">JUKEBOB</a>
+      <a class="logo" href="./"><img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="">JUKEBOBs</a>
       <a class="btn pri" href="app.html">Open the app</a>
     </nav>
     <div class="hero">
       <span class="tag">grow the jukebox</span>
-      <h1>Teach JukeBoB a song</h1>
-      <p>Tell JukeBoB which song it should know. JukeBoB looks up the details itself, the JukeBoB team checks them, and JukeBoB learns how the song sounds when it plays at parties. JukeBoB never plays songs or downloads audio.</p>
+      <h1>Teach JukeBoBs a song</h1>
+      <p>Tell JukeBoBs which song it should know. JukeBoBs looks up the details itself, the JukeBoBs team checks them, and JukeBoBs learns how the song sounds when it plays at parties. JukeBoBs never plays songs or downloads audio.</p>
     </div>
   </div>
 </header>
@@ -88,15 +88,15 @@ button:disabled{opacity:.5;cursor:default}
     <h2 id="how">How a song gets in</h2>
     <ol class="steps">
       <li><span class="num" style="background:#FFDE59">1</span><span><b>You register it</b><br><span class="small">Pick it from a search, or type its title and artist. Hosts, guests and the team can all do this.</span></span></li>
-      <li><span class="num" style="background:#2EE6FF">2</span><span><b>JukeBoB looks it up</b><br><span class="small">It finds the official upload on YouTube (and Spotify) and checks the title, artist and length.</span></span></li>
-      <li><span class="num" style="background:#FF2E88">3</span><span><b>An admin checks it</b><br><span class="small">The JukeBoB team approves it or says why not. You see the answer below.</span></span></li>
-      <li><span class="num" style="background:#A3E635">4</span><span><b>It learns by ear</b><br><span class="small">When a host plays it at a party with listening on, JukeBoB learns its sound, and from then on can name it.</span></span></li>
+      <li><span class="num" style="background:#2EE6FF">2</span><span><b>JukeBoBs looks it up</b><br><span class="small">It finds the official upload on YouTube (and Spotify) and checks the title, artist and length.</span></span></li>
+      <li><span class="num" style="background:#FF2E88">3</span><span><b>An admin checks it</b><br><span class="small">The JukeBoBs team approves it or says why not. You see the answer below.</span></span></li>
+      <li><span class="num" style="background:#A3E635">4</span><span><b>It learns by ear</b><br><span class="small">When a host plays it at a party with listening on, JukeBoBs learns its sound, and from then on can name it.</span></span></li>
     </ol>
   </section>
 
   <section id="signin" class="card hide">
     <h2>Sign in first</h2>
-    <p style="margin:0 0 12px">You need a JukeBoB account to register songs. A Party Pass takes a few seconds.</p>
+    <p style="margin:0 0 12px">You need a JukeBoBs account to register songs. A Party Pass takes a few seconds.</p>
     <a class="btn pri" href="app.html">Sign in or get a Party Pass</a>
   </section>
 
@@ -209,9 +209,9 @@ button:disabled{opacity:.5;cursor:default}
       .then(function (r) {
         return r.json().catch(function () { return null; }).then(function (j) {
           if (r.ok) return j || {};
-          var e = new Error(j && typeof j.detail === 'string' ? j.detail : "Can't reach JukeBoB right now. Try again in a minute."); e.status = r.status; throw e;
+          var e = new Error(j && typeof j.detail === 'string' ? j.detail : "Can't reach JukeBoBs right now. Try again in a minute."); e.status = r.status; throw e;
         });
-      }, function () { throw new Error("Can't reach JukeBoB right now. Check your connection and try again."); });
+      }, function () { throw new Error("Can't reach JukeBoBs right now. Check your connection and try again."); });
   }
   var mins = function (s) { s = s | 0; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   var when = function (t) { return t ? new Date(t * 1000).toLocaleString() : ''; };
@@ -222,7 +222,7 @@ button:disabled{opacity:.5;cursor:default}
       s.spotify ? h('a', { href: s.spotify, target: '_blank', rel: 'noopener', class: 'small' }, 'Spotify') : null);
   };
   function songState(s) {
-    if (s.known) return h('span', { class: 'chip good' }, 'Known · JukeBoB can name it');
+    if (s.known) return h('span', { class: 'chip good' }, 'Known · JukeBoBs can name it');
     if (s.status === 'registered') return h('span', { class: 'chip info' }, 'Registered · learning at parties');
     if (s.status === 'pending') return h('span', { class: 'chip check' }, 'Waiting for the team');
     if (s.status === 'rejected') return h('span', { class: 'chip bad' }, 'Turned down');
@@ -265,7 +265,7 @@ button:disabled{opacity:.5;cursor:default}
 
   function loadMine() {
     return api('/api/v1/me/songs').then(function (j) {
-      $('left').textContent = j.left_today === null ? 'No daily limit for the JukeBoB team.' : 'You can register ' + j.left_today + ' more today.';
+      $('left').textContent = j.left_today === null ? 'No daily limit for the JukeBoBs team.' : 'You can register ' + j.left_today + ' more today.';
       var box = clear($('mlist'));
       if (!j.songs.length && !j.prints.length) box.appendChild(h('span', { class: 'small' }, 'Nothing yet. Register a song above.'));
       j.songs.forEach(function (s) {
@@ -295,7 +295,7 @@ button:disabled{opacity:.5;cursor:default}
       var waiting = j.queue.song.good + j.queue.song.check + j.queue.song.bad + j.queue.print.good + j.queue.print.check + j.queue.print.bad;
       $('qn').textContent = waiting ? '(' + waiting + ')' : '';
       var st = clear($('stats'));
-      [['Known songs', j.known, 'JukeBoB can name these'], ['Registered', j.songs.registered, 'details checked'], ['Waiting', waiting, j.queue.print.good + j.queue.song.good + ' marked good'],
+      [['Known songs', j.known, 'JukeBoBs can name these'], ['Registered', j.songs.registered, 'details checked'], ['Waiting', waiting, j.queue.print.good + j.queue.song.good + ' marked good'],
         ['Learned today', j.learned_today, 'new prints'], ['Index rows', j.index_rows, (j.limits.index_rows_per_song || 0) + ' a song']].forEach(function (s) {
         st.appendChild(h('div', { class: 'stat' }, h('span', { class: 'small', text: s[0] }), h('b', { text: String(s[1]) }), h('span', { class: 'small', text: s[2] })));
       });
@@ -325,8 +325,8 @@ button:disabled{opacity:.5;cursor:default}
       add(c.hosts < 2, c.hosts >= 2 ? c.hosts + " different hosts' recordings line up" : 'Only one host has played it so far' + (c.takes > 1 ? ' (' + c.takes + " recordings, they don't line up)" : ''));
       add(c.too_long, 'Longest recording ' + mins(c.secs) + ' of a ' + mins(c.dur) + ' song' + (c.too_long ? ': longer than the song, so probably not just this song' : ''));
       add(c.quiet, c.density + ' codes a second' + (c.quiet ? ': the phone barely heard music' : ''));
-      if (c.sounds_like) add(true, 'Sounds like ' + c.sounds_like.title + ' by ' + c.sounds_like.artist + ', a song JukeBoB already knows');
-      if (c.staff) add(false, 'Recorded at a party the JukeBoB team hosted');
+      if (c.sounds_like) add(true, 'Sounds like ' + c.sounds_like.title + ' by ' + c.sounds_like.artist + ', a song JukeBoBs already knows');
+      if (c.staff) add(false, 'Recorded at a party the JukeBoBs team hosted');
     }
     return h.apply(null, ['ul', { class: 'checks' }].concat(out));
   }
@@ -400,7 +400,7 @@ button:disabled{opacity:.5;cursor:default}
       if (!j.songs.length) box.appendChild(h('span', { class: 'small' }, 'No songs.'));
       j.songs.forEach(function (s) {
         var rm = s.known ? h('button', { type: 'button', class: 'no', on: { click: function () {
-          var why = prompt('Remove the fingerprint of ' + s.title + '? JukeBoB stops naming it until it learns it again. Why?');
+          var why = prompt('Remove the fingerprint of ' + s.title + '? JukeBoBs stops naming it until it learns it again. Why?');
           if (!why) return;
           api('/api/v1/admin/songs/' + encodeURIComponent(s.id) + '/print?reason=' + encodeURIComponent(why), { method: 'DELETE' }).then(function () { toast('Removed.'); loadCorpus(); }).catch(function (e) { toast(e.message); });
         } } }, 'Remove print') : null;

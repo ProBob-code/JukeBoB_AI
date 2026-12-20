@@ -1,5 +1,5 @@
 """
-JukeBoB AI - Professional PowerPoint Presentation Generator
+JukeBoBs AI - Professional PowerPoint Presentation Generator
 Creates a polished executive presentation for Board of Directors
 """
 
@@ -38,7 +38,7 @@ def add_title_slide(prs):
     title_box = slide.shapes.add_textbox(Inches(0.5), Inches(2), Inches(9), Inches(1.5))
     tf = title_box.text_frame
     p = tf.paragraphs[0]
-    p.text = "🎵 JUKEBOB"
+    p.text = "🎵 JUKEBOBs"
     p.font.size = Pt(60)
     p.font.bold = True
     p.font.color.rgb = BRAND_YELLOW
@@ -75,7 +75,7 @@ def add_title_slide(prs):
     p.alignment = PP_ALIGN.CENTER
 
 def add_what_is_jukebob(prs):
-    """Slide 2: What is JukeBoB?"""
+    """Slide 2: What is JukeBoBs?"""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     set_slide_background(slide, DARK_BG)
     
@@ -83,7 +83,7 @@ def add_what_is_jukebob(prs):
     add_section_badge(slide, "INTRODUCTION", 0.5, 0.4)
     
     # Title
-    add_slide_title(slide, "What is JukeBoB?", 0.5, 0.7)
+    add_slide_title(slide, "What is JukeBoBs?", 0.5, 0.7)
     
     # Description
     desc_box = slide.shapes.add_textbox(Inches(0.5), Inches(1.5), Inches(9), Inches(0.8))
@@ -797,7 +797,7 @@ def add_summary(prs):
     h_title = slide.shapes.add_textbox(Inches(1.5), Inches(1.5), Inches(7), Inches(0.5))
     tf = h_title.text_frame
     p = tf.paragraphs[0]
-    p.text = "JukeBoB is Production-Ready"
+    p.text = "JukeBoBs is Production-Ready"
     p.font.size = Pt(24)
     p.font.bold = True
     p.font.color.rgb = DARK_BG
@@ -876,7 +876,7 @@ def add_thank_you(prs):
     brand_box = slide.shapes.add_textbox(Inches(0.5), Inches(4.3), Inches(9), Inches(0.8))
     tf = brand_box.text_frame
     p = tf.paragraphs[0]
-    p.text = "JukeBoB AI"
+    p.text = "JukeBoBs AI"
     p.font.size = Pt(20)
     p.font.bold = True
     p.font.color.rgb = BRAND_YELLOW

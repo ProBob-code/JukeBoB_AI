@@ -1389,7 +1389,7 @@ class StaticFilesNoCache(BaseStaticFiles):
         response.headers["Expires"] = "0"
         return response
 
-# JukeBoB platform API used by the app: accounts, wallets, live parties, search, recognition.
+# JukeBoBs platform API used by the app: accounts, wallets, live parties, search, recognition.
 from platform_api import router as platform_router
 app.include_router(platform_router)
 

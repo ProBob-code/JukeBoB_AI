@@ -1,9 +1,9 @@
-// Song search and JukeBoB's own song catalogue.
+// Song search and JukeBoBs' own song catalogue.
 //
 // Search uses the official YouTube Data API (free; a daily quota) and, if its keys are set,
 // the Spotify Web API. Every song a party can play is a row in `songs`, keyed by its YouTube
-// video (yt:VIDEO_ID). JukeBoB fills that row itself from YouTube (and Spotify), never from
-// what a host's device says, so the link and length used to check a play are JukeBoB's own.
+// video (yt:VIDEO_ID). JukeBoBs fills that row itself from YouTube (and Spotify), never from
+// what a host's device says, so the link and length used to check a play are JukeBoBs' own.
 //
 // Finding a song "properly": a search is never trusted blindly. Each candidate is scored on
 // how much of the wanted title and artist it carries, whether it comes from the artist's
@@ -212,7 +212,7 @@ export async function saveSongs(db, rows) {
 
 export const getSong = (db, id) => db.prepare('SELECT * FROM songs WHERE id = ?').bind(id).first();
 
-/** The catalogue id for a party's song id, looking only in JukeBoB's own tables. */
+/** The catalogue id for a party's song id, looking only in JukeBoBs' own tables. */
 export async function knownId(db, sid) {
   if (/^yt:[\w-]{11}$/.test(sid)) return sid;
   if (/^sp:[A-Za-z0-9]{22}$/.test(sid)) { const r = await db.prepare('SELECT id FROM song_alias WHERE alias = ?').bind(sid).first(); return r ? r.id : ''; }
@@ -220,7 +220,7 @@ export async function knownId(db, sid) {
 }
 
 /**
- * JukeBoB's own record of a party song, found and checked by JukeBoB: a YouTube id is
+ * JukeBoBs' own record of a party song, found and checked by JukeBoBs: a YouTube id is
  * looked up on YouTube (it must exist and be embeddable), a Spotify id is looked up on Spotify
  * and then its official YouTube upload is found. Returns the songs row, or null.
  */

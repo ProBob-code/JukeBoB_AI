@@ -10,15 +10,15 @@
 // { uid, who, host } as its attachment and the party state is kept in storage.
 //
 // Hearing the room. Every new song the host starts is a "play" (the host state's now.started),
-// and the room looks the song up in JukeBoB's own catalogue (music.js resolveSong: JukeBoB
+// and the room looks the song up in JukeBoBs' own catalogue (music.js resolveSong: JukeBoBs
 // finds and checks the YouTube link itself). While listening is on, the host's phone sends
-// codes every 10 s ({t:'hear'}); the room lines them up against the songs JukeBoB knows that
+// codes every 10 s ({t:'hear'}); the room lines them up against the songs JukeBoBs knows that
 // could be playing (this one and the queue) and answers {t:'heard'}. When the play ends, its
 // codes go to that song's SongPrint so the song can learn (prints.js): an admin approves a new
-// song's print, unless a JukeBoB staff member hosted the party.
+// song's print, unless a JukeBoBs staff member hosted the party.
 //
 // Charging. A bid is charged only for the song it was made on, and only when the room saw
-// that song play: if JukeBoB knows the song, it must have heard 30 seconds of it; if not
+// that song play: if JukeBoBs knows the song, it must have heard 30 seconds of it; if not
 // (yet), the host must have marked it as playing for 30 seconds by the server's clock.
 import { DurableObject } from 'cloudflare:workers';
 import { getParty, getUser, ledgerStmt, now, placeHold, publicParty, releaseHold, chargeHold, staffEmails, trimLedgerStmt, walletOf } from './db.js';
@@ -86,7 +86,7 @@ export class PartyRoom extends DurableObject {
       let handle = row && row.handle;
       if (!handle) {
         const taken = new Set((await db.prepare('SELECT handle FROM party_members WHERE code = ?').bind(code).all()).results.map((r) => r.handle));
-        for (const x of [p.host_name, 'Host', 'AI', 'JukeBoB', '*']) taken.add(x);
+        for (const x of [p.host_name, 'Host', 'AI', 'JukeBoBs', 'JukeBoB', '*']) taken.add(x);
         handle = u.name;
         for (let i = 2; taken.has(handle); i++) handle = u.name + ' ' + i;
         await db.batch([
@@ -285,7 +285,7 @@ export class PartyRoom extends DurableObject {
       const rows = sql.exec('SELECT codes FROM take WHERE play = ? ORDER BY t0', c.play).toArray();
       sql.exec('DELETE FROM take WHERE play = ?', c.play);
       await this.ctx.storage.delete('hits:' + c.play);
-      // only a play nobody doubts teaches the song: not one where JukeBoB heard another song,
+      // only a play nobody doubts teaches the song: not one where JukeBoBs heard another song,
       // nor a known song it didn't hear
       if (!c.csid || !rows.length || c.other || (c.known && !c.confirmed)) continue;
       const parts = rows.map((r) => new Uint32Array(r.codes));
@@ -305,9 +305,9 @@ export class PartyRoom extends DurableObject {
   /** May a bid on this song be charged? { ok, how } or { ok: false, why }. */
   async playOk(psid) {
     const c = psid ? (await this.claims()).find((x) => x.psid === psid) : null;
-    if (!c) return { ok: false, why: "JukeBoB didn't see that song play, so the bid wasn't charged." };
-    if (c.other) return { ok: false, why: 'JukeBoB heard a different song, so the bid wasn\'t charged.' };
-    if (c.known) return c.confirmed ? { ok: true, how: 'AI heard 30 s' } : { ok: false, why: "JukeBoB hasn't heard 30 seconds of that song yet, so the bid wasn't charged." };
+    if (!c) return { ok: false, why: "JukeBoBs didn't see that song play, so the bid wasn't charged." };
+    if (c.other) return { ok: false, why: 'JukeBoBs heard a different song, so the bid wasn\'t charged.' };
+    if (c.known) return c.confirmed ? { ok: true, how: 'AI heard 30 s' } : { ok: false, why: "JukeBoBs hasn't heard 30 seconds of that song yet, so the bid wasn't charged." };
     const need = Number(this.env.FP_HOST_SECONDS || 28) * 1000;
     return ((c.end || Date.now()) - c.at) >= need ? { ok: true, how: 'host marked it, 30 s' }
       : { ok: false, why: "That song hasn't played for 30 seconds yet, so the bid wasn't charged." };

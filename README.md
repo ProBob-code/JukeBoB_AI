@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="frontend/jukebob_logo.png" alt="JukeBoB Logo" width="200"/>
+  <img src="frontend/jukebob_logo.png" alt="JukeBoBs Logo" width="200"/>
 </p>
 
-<h1 align="center">🎵 JukeBoB AI</h1>
+<h1 align="center">🎵 JukeBoBs AI</h1>
 
 <p align="center">
   <strong>The Ultimate Party Entertainment Platform</strong>
@@ -72,10 +72,10 @@ Copy `.env.example` to `.env` and adjust as needed. In particular, set a strong
 
 ### Running the Application
 
-JukeBoB runs on Cloudflare: one Worker serves the website, the app and the API
+JukeBoBs runs on Cloudflare: one Worker serves the website, the app and the API
 (`wrangler.jsonc`, code in `worker/`). Accounts, coins, parties and the song catalogue live
 in the D1 database `jukebob`; each live party is a `PartyRoom` Durable Object, and each song
-JukeBoB has learned is a `SongPrint` Durable Object. Every merge to `main` deploys through
+JukeBoBs has learned is a `SongPrint` Durable Object. Every merge to `main` deploys through
 Workers Builds.
 
 Run the same thing on your computer (a local database and party rooms, nothing touches the live site):
@@ -112,7 +112,7 @@ Everything runs without keys. Each key switches on one feature. On Cloudflare, a
 
 Payments, payouts and ticket booking stay off until a payment gateway is connected.
 
-### Song recognition (JukeBoB's own fingerprint)
+### Song recognition (JukeBoBs' own fingerprint)
 
 Song recognition is built in and uses no paid service (`frontend/fingerprint.js`, `worker/party.js`, `worker/prints.js`):
 
@@ -121,26 +121,26 @@ Song recognition is built in and uses no paid service (`frontend/fingerprint.js`
 - **Songs learn at parties.** While a host plays a song with listening on, the codes are kept.
   A new song's fingerprint waits for an admin, with checks: how many different hosts'
   recordings line up, the length against the song, how much music the phone heard, and
-  whether it sounds like a song JukeBoB already knows. A party a JukeBoB staff member hosts
+  whether it sounds like a song JukeBoBs already knows. A party a JukeBoBs staff member hosts
   teaches songs straight away. Once approved, later recordings that line up are added on their
-  own. JukeBoB never plays or downloads songs.
-- **Every song is JukeBoB's own record.** A party's song is looked up by JukeBoB itself on
+  own. JukeBoBs never plays or downloads songs.
+- **Every song is JukeBoBs' own record.** A party's song is looked up by JukeBoBs itself on
   YouTube (and Spotify when its keys are set). The link, title and length are saved in the
   `songs` table. The pick goes to the official upload ("Artist - Topic", VEVO, official
   audio/video) of the right length. Covers, live takes, remixes, slowed/8D edits and lyric
   videos are passed over unless asked for. A host's device never supplies the link.
 - **Charging.** A bid is charged only for the song it was made on.
-  - If JukeBoB knows the song, the party room must have heard 30 seconds of it.
+  - If JukeBoBs knows the song, the party room must have heard 30 seconds of it.
   - If not yet, the host must have had it marked as playing for 30 seconds by the server's clock.
   - If the room hears a different known song, the bid isn't charged.
 - **Name that song** (Jukebox tab). 18 seconds of the room are matched against every song
-  JukeBoB has learned.
+  JukeBoBs has learned.
 
 Engine tests on synthetic songs in noisy, echoey rooms: `node --test worker/test/fingerprint.test.mjs`.
 
 ### The song corpus
 
-Anyone signed in registers songs at `/songs.html`. JukeBoB looks up the details itself, and an
+Anyone signed in registers songs at `/songs.html`. JukeBoBs looks up the details itself, and an
 admin (an address in `ADMIN_EMAILS`) checks every registration and every new fingerprint
 there. The admin guide, covering the daily review, building the corpus with listening
 sessions, the limits and how it scales, is [docs/CORPUS.md](docs/CORPUS.md). The code is in
@@ -204,7 +204,7 @@ JukeBoB_AI/
 
 ### 1. Jukebox System
 
-The heart of JukeBoB - a crowd-controlled music queue with monetization.
+The heart of JukeBoBs - a crowd-controlled music queue with monetization.
 
 **Flow:**
 ```
@@ -348,7 +348,7 @@ flutter build web --release
 
 ## 🎨 Theming
 
-JukeBoB features distinct visual themes for each section:
+JukeBoBs features distinct visual themes for each section:
 
 | Section | Theme | Primary Colors |
 |---------|-------|----------------|
@@ -478,7 +478,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 <p align="center">
-  <strong>🎉 Happy Partying with JukeBoB! 🎉</strong>
+  <strong>🎉 Happy Partying with JukeBoBs! 🎉</strong>
 </p>
 
 <p align="center">

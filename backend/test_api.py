@@ -1,5 +1,5 @@
 """
-End-to-end API tests for JukeBoB.
+End-to-end API tests for JukeBoBs.
 
 Run from the backend/ directory:
     pytest -q

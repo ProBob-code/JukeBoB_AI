@@ -1,4 +1,4 @@
-## JukeBoB Flutter App
+## JukeBoBs Flutter App
 
 This Flutter app mirrors the existing web app's sections and logic:
 - Jukebox (host/join, queue, requests, tips UI)

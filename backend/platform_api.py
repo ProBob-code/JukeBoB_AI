@@ -1,5 +1,5 @@
 """
-JukeBoB platform API (v1): accounts, wallets, live parties, music search and song recognition.
+JukeBoBs platform API (v1): accounts, wallets, live parties, music search and song recognition.
 
 Mounted by main.py under /api/v1 and /ws/v1. Everything external is configured with environment
 variables (see .env.example); a feature whose keys are missing reports itself as off in
@@ -101,7 +101,7 @@ def new_user(name: str, email: str) -> Dict[str, Any]:
         "id": uid, "name": name.strip()[:24] or "Guest", "email": email.lower(), "color": "#FF2E88",
         "city": "Bangalore", "tastes": [], "upi": "", "created": now, "setup": False,
         "free": SIGNUP_GIFT, "paid": 0, "holds": {},
-        "ledger": [{"t": now, "text": "Welcome gift from JukeBoB", "amt": "+%d free" % SIGNUP_GIFT, "kind": "free"}],
+        "ledger": [{"t": now, "text": "Welcome gift from JukeBoBs", "amt": "+%d free" % SIGNUP_GIFT, "kind": "free"}],
         "stats": {"hosted": 0, "joined": 0, "requests": 0, "bids_won": 0},
         "cred_free": 0, "earn_free": 0, "earn_paid": 0, "parties": [],
     }
@@ -309,7 +309,7 @@ def link_google(body: GoogleIn, authorization: Optional[str] = Header(None)):
     with db.lock:
         other = db.data["google"].get(sub) or (db.data["emails"].get(email) if email else None)
         if other and other != u["id"]:
-            raise HTTPException(409, "That Google account already has its own JukeBoB account. Sign out and use Continue with Google to open it.")
+            raise HTTPException(409, "That Google account already has its own JukeBoBs account. Sign out and use Continue with Google to open it.")
         if u.get("google") and u["google"] != sub:
             raise HTTPException(409, "This account is already connected to a different Google account.")
         u["google"] = sub
@@ -683,7 +683,7 @@ async def party_socket(ws: WebSocket, code: str, token: str = ""):
             handle = next((h for h, uid in p["members"].items() if uid == u["id"]), None)
             if not handle:
                 base, handle, i = u["name"], u["name"], 2
-                taken = set(p["members"]) | {p["host_name"], "Host", "AI", "JukeBoB", "*"}
+                taken = set(p["members"]) | {p["host_name"], "Host", "AI", "JukeBoBs", "JukeBoB", "*"}
                 while handle in taken:
                     handle = "%s %d" % (base, i)
                     i += 1

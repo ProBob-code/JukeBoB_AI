@@ -1,17 +1,17 @@
-// The song corpus: what JukeBoB knows about songs, and how it grows. docs/CORPUS.md is the
+// The song corpus: what JukeBoBs knows about songs, and how it grows. docs/CORPUS.md is the
 // admin's guide to it.
 //
 // Two things make a song part of the corpus, and an admin checks both:
 //
-//   1. Its details. Anyone signed in (a host, someone in the crowd, or the JukeBoB team)
-//      registers a song by picking it from a search or typing its title and artist. JukeBoB
+//   1. Its details. Anyone signed in (a host, someone in the crowd, or the JukeBoBs team)
+//      registers a song by picking it from a search or typing its title and artist. JukeBoBs
 //      looks it up itself on YouTube (and Spotify, when set up) and keeps its own record:
 //      title, artist, length, links. Nothing is played and no audio is fetched. The
 //      registration waits in the admin queue (kind 'song') with checks; asking again for a
 //      song that is already waiting only adds to its count, so the queue shows demand.
 //   2. Its fingerprint, learned by ear at parties (prints.js, kind 'print').
 //
-// The JukeBoB team's own registrations are approved straight away unless a check fails.
+// The JukeBoBs team's own registrations are approved straight away unless a check fails.
 import { ApiError, NOT_THE_SONG, findOnYouTube, getSong, resolveSong, searchOn, ytVideos } from './music.js';
 import { now, staffEmails } from './db.js';
 
@@ -65,12 +65,12 @@ export async function registerSong(env, u, b) {
   if (!sid) {
     if (!title) throw new ApiError(422, 'Pick a song, or type its title.');
     const v = await findOnYouTube(env, { title, artist });
-    if (!v) throw new ApiError(404, "JukeBoB couldn't find the official upload of that song on YouTube. Check the spelling, or pick it from a search.");
+    if (!v) throw new ApiError(404, "JukeBoBs couldn't find the official upload of that song on YouTube. Check the spelling, or pick it from a search.");
     sid = 'yt:' + v.id;
   }
-  if (!/^(yt:[\w-]{11}|sp:[A-Za-z0-9]{22})$/.test(sid)) throw new ApiError(422, "That isn't a song JukeBoB can look up.");
+  if (!/^(yt:[\w-]{11}|sp:[A-Za-z0-9]{22})$/.test(sid)) throw new ApiError(422, "That isn't a song JukeBoBs can look up.");
   const row = await resolveSong(env, sid);
-  if (!row) throw new ApiError(404, "JukeBoB couldn't find that song on YouTube.");
+  if (!row) throw new ApiError(404, "JukeBoBs couldn't find that song on YouTube.");
 
   const ins = await db.prepare('INSERT OR IGNORE INTO song_asks (sid, uid, at) VALUES (?, ?, ?)').bind(row.id, u.id, now()).run();
   const fresh = ins.meta.changes > 0;
@@ -94,7 +94,7 @@ export async function registerSong(env, u, b) {
       .bind(row.id, u.id, role, checks.verdict, JSON.stringify(checks), note, t, t).first()).id;
   }
   if (staff && checks.verdict !== 'bad') {
-    await approveSong(env, u.id, { id, sid: row.id }, {}, 'auto: added by the JukeBoB team');
+    await approveSong(env, u.id, { id, sid: row.id }, {}, 'auto: added by the JukeBoBs team');
     return { song: publicSong(await getSong(db, row.id)), status: 'registered', submission: id };
   }
   await db.prepare("UPDATE songs SET status = 'pending' WHERE id = ? AND status IN ('listed', 'rejected')").bind(row.id).run();
@@ -129,7 +129,7 @@ async function approveSong(env, by, s, b, note = '') {
     const vid = ytId(b.yt);
     if (!vid) throw new ApiError(422, 'That is not a YouTube link.');
     const row = await resolveSong(env, 'yt:' + vid);
-    if (!row) throw new ApiError(404, "JukeBoB couldn't find that video on YouTube.");
+    if (!row) throw new ApiError(404, "JukeBoBs couldn't find that video on YouTube.");
     if (row.id !== sid) {
       stmts.push(
         db.prepare("UPDATE songs SET status = 'rejected' WHERE id = ? AND status <> 'registered'").bind(sid),
