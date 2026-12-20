@@ -2047,7 +2047,7 @@ class Component extends DCLogic {
       tT: te ? te.t : '', tV: te ? te.v : '', tD: te ? te.d : '', tC: te ? te.c : '#FDF9F5', tSrc: tS ? tS.name : '', tSrcC: tS ? tS.c : '#FDF9F5', tOrder: tsel ? tsel.order : '', tQty: tsel ? tsel.qty : 0, tPaid: tsel ? '₹' + tsel.paid.toLocaleString('en-IN') : '',
       tStatus: tsel ? stLabel[tsel.status][0] + (tsel.status === 'transferred' ? ' to ' + tsel.to : tsel.status === 'listed' ? ' at ₹' + tsel.price + ' each' : tsel.status === 'sold' ? ' · ₹' + (tsel.price * tsel.qty).toLocaleString('en-IN') + ' paid to you' : '') : '', tStatusBg: tsel ? stLabel[tsel.status][1] : '#FDF9F5',
       tActive: !!tsel && tsel.status === 'active', tListed: !!tsel && tsel.status === 'listed', tExt: !!ext, tOwn: !!tsel && !ext,
-      tQr: tsel && !ext && tsel.status === 'active' ? this.qrPath('https://jukebob.com/t/' + tsel.order) : '', tShowQr: !!tsel && !ext && tsel.status === 'active',
+      tQr: tsel && !ext && tsel.status === 'active' ? this.qrPath('https://jukebobs.com/t/' + tsel.order) : '', tShowQr: !!tsel && !ext && tsel.status === 'active',
       tPartnerUrl: tsel && ext ? this.wUrl(te) : '', tPartnerName: tS ? tS.short : '', tOpenLabel: tS ? 'Open ' + tS.short + ' ↗' : '', tCancelLabel: tS ? 'Cancel on ' + tS.short + ' ↗' : '', tTransferLabel: tS ? 'Transfer in ' + tS.short + ' ↗' : '',
       tAct: s.tAct || '', tActCancel: s.tAct === 'cancel', tActTransfer: s.tAct === 'transfer', tActResell: s.tAct === 'resell',
       tOpenCancel: function () { self.set({ tAct: 'cancel' }); }, tOpenTransfer: function () { self.set({ tAct: 'transfer', tTo: '' }); }, tOpenResell: function () { self.set({ tAct: 'resell', tPrice: face }); }, tCloseAct: function () { self.set({ tAct: '' }); },

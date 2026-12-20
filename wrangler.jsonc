@@ -10,6 +10,13 @@
   "name": "jukebob-ai",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
+  // jukebobs.com is a Cloudflare zone; Cloudflare makes the DNS records and HTTPS certificates.
+  "routes": [
+    { "pattern": "jukebobs.com", "custom_domain": true },
+    { "pattern": "www.jukebobs.com", "custom_domain": true }
+  ],
+  // keep jukebob-ai.<account>.workers.dev working too
+  "workers_dev": true,
   "assets": {
     "directory": "./frontend",
     "binding": "ASSETS",
