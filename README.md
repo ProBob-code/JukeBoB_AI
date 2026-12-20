@@ -105,7 +105,7 @@ Everything runs without keys. Each key switches on one feature. On Cloudflare, a
 | Feature | Keys | Without them |
 |---------|------|--------------|
 | Google sign-in | `GOOGLE_CLIENT_ID` | Party Pass sign-up only |
-| YouTube Music search and liked songs | `YOUTUBE_API_KEY` (+ the same Google client for liked songs) | Song search says it isn't set up |
+| YouTube Music search | `YOUTUBE_API_KEY` (a server key: nobody links an account) | Song search says it isn't set up |
 | Spotify search | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | YouTube only |
 | Admin portal | `ADMIN_EMAILS` | No one sees the admin menu |
 | Join links and QR codes | `PUBLIC_BASE_URL` | Uses the address in the browser |
