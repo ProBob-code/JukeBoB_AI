@@ -477,6 +477,88 @@
         };
     }
 
+    // ================= Rhythm and harmony cues for the genre =================
+    // A finer onset curve than the beat tracker's: every rise counts, so soft upstrokes,
+    // off-beat chops and 16th scratches all show. Folded over the beat it tells straight
+    // from swung, on-beat from off-beat, and how long each note rings before the next.
+    function rhythmCurve(x, sr) {
+        const N = 1024, hop = 128, fps = sr / hop, kmax = Math.min(N / 2, Math.round(8000 / (sr / N)));
+        const frames = Math.max(0, Math.floor((x.length - N) / hop) + 1), env = new Float32Array(frames), rms = new Float32Array(frames);
+        const prev = new Float32Array(kmax), kg = Math.round(3000 / (sr / N));
+        let hiE = 0, allE = 0;
+        stft(x, N, hop, (fi, mag) => {
+            let flux = 0;
+            for (let k = 1; k < kmax; k++) { const m = Math.log1p(100 * mag[k]), d = m - prev[k]; if (d > 0) flux += d; prev[k] = m; const p = mag[k] * mag[k]; allE += p; if (k >= kg) hiE += p; }
+            env[fi] = flux;
+            let e = 0; const o = fi * hop; for (let i = 0; i < N; i += 4) e += (x[o + i] || 0) * (x[o + i] || 0);
+            rms[fi] = Math.sqrt(e / (N / 4));
+        });
+        const R = Math.round(fps * 0.12), out = new Float32Array(frames);
+        let acc = 0, lo = 0, hi = -1;
+        for (let i = 0; i < frames; i++) {
+            while (hi < Math.min(frames - 1, i + R)) acc += env[++hi];
+            while (lo < i - R) acc -= env[lo++];
+            out[i] = Math.max(0, env[i] - acc / (hi - lo + 1));
+        }
+        // the hits: peaks that stand out from what's around them (within half a second), 60 ms apart
+        const W = Math.round(fps * 1.5), gap = Math.round(fps * 0.06), hits = [], mx = new Float32Array(frames), dq = [];
+        for (let i = 0, j = 0; i < frames; i++) { // sliding maximum over i-W..i+W
+            for (; j < Math.min(frames, i + W + 1); j++) { while (dq.length && out[dq[dq.length - 1]] <= out[j]) dq.pop(); dq.push(j); }
+            while (dq[0] < i - W) dq.shift();
+            mx[i] = out[dq[0]];
+        }
+        const sorted = Float32Array.from(out).sort(), floor = (sorted[Math.floor(sorted.length * 0.995)] || 0) * 0.15;
+        for (let i = 1; i < frames - 1; i++) {
+            if (out[i] < 0.3 * mx[i] || out[i] < floor || out[i] < out[i - 1] || out[i] < out[i + 1]) continue;
+            if (hits.length && i - hits[hits.length - 1] < gap) { if (out[i] > out[hits[hits.length - 1]]) hits[hits.length - 1] = i; continue; }
+            hits.push(i);
+        }
+        // how much of each note still sounds 180 ms on (or just before a quicker next hit):
+        // near 0 for chops and stabs, about half for a strum that rings, more for held chords
+        const rings = [];
+        for (let h = 0; h + 1 < hits.length; h++) {
+            const a = hits[h], b = hits[h + 1];
+            let pk = 0; for (let i = a; i < Math.min(b, a + Math.round(fps * 0.05)); i++) pk = Math.max(pk, rms[i]);
+            const at = a + Math.min(Math.round(fps * 0.18), Math.round((b - a) * 0.7));
+            if (pk > 0) rings.push(Math.min(1.5, rms[at] / pk));
+        }
+        rings.sort((p, q) => p - q);
+        return { env: out, fps, hits, sustain: rings.length ? rings[Math.floor(rings.length / 2)] : 0.5, grit: allE ? hiE / allE : 0, dur: x.length / sr };
+    }
+    // the same curve read at one tempo: where in the beat the hits fall
+    function grooveAt(rc, bpm) {
+        const P = rc.fps * 60 / bpm, B = 48, H = new Float64Array(B);
+        let tot = 0;
+        for (let t = 0; t < rc.env.length; t++) { const v = rc.env[t]; if (!v) continue; const ph = t / P; H[Math.floor((ph - Math.floor(ph)) * B) % B] += v; tot += v; }
+        // Where the beat itself falls can't be trusted (a strong upstroke or an off-beat chop
+        // can look like beat one), so compare the hits with each other instead: hits half a
+        // beat apart are straight eighths, a third / two thirds apart are swung, a quarter are 16ths.
+        const S = new Float64Array(B); for (let i = 0; i < B; i++) S[i] = 0.25 * H[(i + B - 1) % B] + 0.5 * H[i] + 0.25 * H[(i + 1) % B];
+        const A = d => { let a = 0; for (let i = 0; i < B; i++) a += S[i] * S[(i + d) % B]; return a; };
+        const a0 = A(0) || 1, e8 = A(24) / a0, sw = (A(16) + A(32)) / 2 / a0, s16 = (A(12) + A(36)) / 2 / a0;
+        const weak = e8 + sw < 0.15, swing = weak ? 0.5 : sw / (e8 + sw);
+        let b0 = 0, bv = -1; for (let i = 0; i < B; i++) if (S[i] > bv) { bv = S[i]; b0 = i; }
+        return {
+            bpm, swing: 0.5 + 0.17 * clamp((swing - 0.45) / 0.4, 0, 1),
+            swingAmt: weak ? 0 : clamp((swing - 0.45) / 0.35, 0, 1),
+            offbeat: e8, sixteenth: s16,
+            density: rc.hits.length / Math.max(1, rc.dur * bpm / 60),
+        };
+    }
+    // Power chords (root and fifth, no third) mean rock; full triads and 7ths mean the rest
+    function thirdless(bc) {
+        let num = 0, den = 0;
+        for (const b of bc) {
+            if (!b.cnt) continue;
+            const c = normalize(b.c), ch = bestChord(b.c, b.b), r = ch.root;
+            const third = Math.max(c[(r + 3) % 12], c[(r + 4) % 12]), fifth = c[(r + 7) % 12];
+            if (fifth <= 0) continue;
+            num += b.e * clamp(1 - third / fifth, 0, 1); den += b.e;
+        }
+        return den ? num / den : 0;
+    }
+    const lg = (x, mu, sd) => -0.5 * Math.pow((x - mu) / sd, 2);
+
     // ================= Genres: classifier + beat patterns =================
     // Drum voices: k kick, s snare, c clap, r rim, h closed hat, o open hat, y ride, z shaker
     // Pattern chars: X accent, x normal, g ghost, . rest  (16 steps = one bar of 16th notes)
@@ -487,70 +569,77 @@
             drums: { k: 'x.....x.x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
             alt: { k: 'x.....x...x.x...', h: 'x.xgx.xgx.xgx.xg' },
             bass: 'x.....x.x...x...', keys: { mode: 'pad', vol: 0.45, tone: 'triangle' },
-            score: f => gauss(f.bpm, 108, 22) * (1 - 0.7 * f.sev) * (0.7 + 0.6 * f.popPattern) * (1 - 0.4 * f.swingAmt) * (f.minor ? 0.8 : 1.1),
+            fit: f => lg(f.bpm, 108, 16) - 1.6 * f.sev - 0.8 * f.power - 1.5 * f.swingAmt + 0.8 * f.popPattern + lg(f.sustain, 0.45, 0.3) + lg(f.density, 1.6, 1),
         },
         rock: {
             name: 'Rock', emoji: '🎸', swing: 0.5, swingMode: 16,
             drums: { k: 'x.......x.x.....', s: '....X.......X...', h: 'x.x.x.x.x.x.x.x.' },
             alt: { k: 'x.x.....x.x...x.', o: '..............x.', h: 'x.x.x.x.x.x.x...' },
             bass: 'x.x.x.x.x.x.x.x.', keys: { mode: 'pad', vol: 0.3, tone: 'sawtooth', voicing: 'power' },
-            score: f => gauss(f.bpm, 132, 24) * (1 - 0.8 * f.sev) * (0.4 + clamp(f.density / 3, 0, 0.8)) * (0.7 + 0.4 * f.bright) * (1 - 0.5 * f.swingAmt),
+            fit: f => lg(f.bpm, 128, 20) + 1.2 * f.power + 0.6 * f.bright + lg(f.density, 2, 0.9) + lg(f.sustain, 0.55, 0.3) - 1.5 * f.swingAmt - f.sev * (1 - f.power),
         },
         lofi: {
             name: 'Lo-fi Hip-hop', emoji: '🌙', swing: 0.6, swingMode: 16, colour: true,
             drums: { k: 'x......x..x.....', s: '....x.......x..g', h: 'x.xgx.x.x.xgx.x.' },
             alt: { k: 'x.......x.x....x', h: 'x.x.x.x.x.x.x.xg', z: '..g...g...g...g.' },
             bass: 'x......x..x.....', keys: { mode: 'pad', vol: 0.5, tone: 'sine' },
-            score: f => gauss(f.bpm, 82, 12) * (0.35 + 0.9 * f.sev) * (0.6 + 0.5 * f.swingAmt) * (1.1 - 0.3 * f.bright),
+            fit: f => lg(f.bpm, 82, 9) + 1.8 * (f.sev - f.dom) + 0.8 * f.swingAmt + lg(f.sustain, 0.5, 0.3) - 0.6 * f.bright + lg(f.density, 1, 0.7) - f.power,
         },
         house: {
             name: 'House', emoji: '🪩', swing: 0.5, swingMode: 16, colour: true,
             drums: { k: 'x...x...x...x...', c: '....x.......x...', o: '..x...x...x...x.', z: 'gggggggggggggggg' },
             alt: { k: 'x...x...x...x...', c: '....x.......x...', o: '..x...x...x...x.', h: 'x.x.x.x.x.x.x.x.' },
             bass: '..x...x...x...x.', keys: { mode: 'stab', pat: '...x..x....x..x.', len: 0.12, vol: 0.4, tone: 'sawtooth' },
-            score: f => 1.6 * gauss(f.bpm, 124, 6) * (0.8 + 0.3 * (f.minor ? 1 : 0)) * (0.85 + 0.3 * clamp(f.offbeat, 0, 1)) * (1 - 0.6 * f.swingAmt) * (1 - 0.4 * f.sev),
+            fit: f => lg(f.bpm, 124, 7) + lg(f.sustain, 0.12, 0.18) + 0.5 * f.minor + 0.6 * f.sev - 1.5 * f.swingAmt + lg(f.density, 1.2, 0.7) - f.power,
         },
         funk: {
             name: 'Funk', emoji: '🕺', swing: 0.54, swingMode: 16,
             drums: { k: 'x..x..x...x..x..', s: '....X..g.g..X..g', h: 'XxXxXxXxXxXxXxXx' },
             alt: { k: 'x.x...x..x.x....', s: '....X..g.g.gX..g', h: 'XxXxXxXxXxXxXxXo' },
             bass: 'x..o..x.f.xo..x.', keys: { mode: 'stab', pat: '....x..x......x.', len: 0.08, vol: 0.4, tone: 'sawtooth' },
-            score: f => gauss(f.bpm, 104, 12) * (0.35 + f.dom + 0.5 * f.sev) * (0.5 + clamp(f.density / 3, 0, 0.8)) * (f.changeRate < 0.6 ? 1.2 : 0.8) * (1 - 0.5 * f.swingAmt),
+            fit: f => lg(f.bpm, 104, 10) + lg(f.density, 3.4, 1.1) + 1.2 * f.dom + 0.6 * f.sev + lg(f.sustain, 0.25, 0.3) + (f.changeRate < 0.6 ? 0.5 : 0) - f.swingAmt - f.power,
         },
         reggae: {
             name: 'Reggae', emoji: '🌴', swing: 0.55, swingMode: 16,
             drums: { k: '........x.......', r: '........x.......', h: 'x.x.x.x.x.x.x.x.' },
             alt: { k: '........x.......', r: '....g...x.......', h: 'x.xxx.x.x.xxx.x.' },
             bass: 'x..x....x.f.x...', keys: { mode: 'stab', pat: '..x...x...x...x.', len: 0.1, vol: 0.45, tone: 'square' },
-            score: f => gauss(f.bpm, 78, 12) * (0.3 + clamp((f.offbeat - 0.6) / 0.8, 0, 1)) * (1 - 0.3 * f.sev),
+            fit: f => lg(f.bpm, 78, 10) + lg(f.sustain, 0.08, 0.14) + lg(f.density, 0.8, 0.55) - 0.4 * f.sev - 0.5 * f.swingAmt - f.power,
         },
         blues: {
             name: 'Blues Shuffle', emoji: '🎷', swing: 0.67, swingMode: 8,
             drums: { k: 'x.......x.......', s: '....x.......x...', y: 'x.x.x.x.x.x.x.x.' },
             alt: { k: 'x.....x.x.......', s: '....x.......x.g.', y: 'x.x.x.x.x.x.x.x.' },
             bass: 'x.t.f.6.o.6.f.t.', keys: { mode: 'stab', pat: '....x.......x...', len: 0.3, vol: 0.35, tone: 'triangle' },
-            score: f => gauss(f.bpm, 105, 30) * (0.15 + 1.4 * f.dom) * (0.5 + 0.6 * f.swingAmt) * (0.6 + 0.6 * f.bluesPattern),
+            fit: f => lg(f.bpm, 100, 18) + 2.2 * f.dom - (1 - f.dom) + f.bluesPattern + 1.2 * f.swingAmt - 1.5 * (1 - f.swingAmt) - 0.6 * f.power + lg(f.sustain, 0.5, 0.3) + lg(f.density, 1.8, 0.8),
         },
         jazz: {
             name: 'Jazz', emoji: '🎺', swing: 0.67, swingMode: 8, colour: true,
             drums: { y: 'x...x.x.x...x.x.', h: '....g.......g...', k: 'g...g...g...g...' },
             alt: { y: 'x...x.x.x...x.x.', h: '....g.......g...', k: 'g...g...g...g...', s: '......g.......g.' },
             bass: 'walk', keys: { mode: 'stab', pat: 'x.....x.........', len: 0.35, vol: 0.35, tone: 'triangle' },
-            score: f => gauss(f.bpm, 130, 45) * (0.15 + 1.3 * f.sev) * (0.4 + 0.6 * f.swingAmt) * (0.7 + 0.6 * f.iiV),
+            fit: f => lg(f.bpm, 138, 28) + 2 * (f.sev - f.dom) + 0.8 * f.dom + 1.2 * f.iiV + 1.2 * f.swingAmt - 1.5 * (1 - f.swingAmt) - f.power + lg(f.density, 1, 0.8) + lg(f.sustain, 0.4, 0.3),
         },
         ballad: {
             name: 'Ballad', emoji: '🕯️', swing: 0.5, swingMode: 16,
             drums: { k: 'x.......x.......', r: '....x.......x...', h: 'g...g...g...g...' },
             alt: { k: 'x.......x.x.....', r: '....x.......x...', h: 'g.g.g.g.g.g.g.g.' },
             bass: 'x.......x.......', keys: { mode: 'pad', vol: 0.55, tone: 'sine' },
-            score: f => gauss(f.bpm, 68, 10) * (1 - 0.5 * f.sev) * (1.3 - clamp(f.density / 4, 0, 0.8)),
+            fit: f => lg(f.bpm, 68, 8) + lg(f.sustain, 0.6, 0.28) + lg(f.density, 0.6, 0.5) - 0.6 * f.sev - 0.6 * f.power - f.swingAmt,
         },
     };
 
-    function classify(features) {
-        const scores = Object.entries(GENRES).map(([id, g]) => ({ id, name: g.name, emoji: g.emoji, raw: Math.max(1e-4, g.score(features)) }));
-        const total = scores.reduce((s, x) => s + x.raw, 0);
-        scores.forEach(s => { s.pct = s.raw / total; });
+    // Each genre adds up its reasons (tempo, swing, how notes ring, chord colours...) at the
+    // tempo it suits best: a riff felt at half or double time still fits its genre, and the
+    // beat is built at that tempo. Scores become shares with a softmax.
+    function classify(variants) {
+        const scores = Object.entries(GENRES).map(([id, g]) => {
+            let best = null;
+            for (const v of variants) { const s = g.fit(v) - (v.alt || 0); if (!best || s > best.s) best = { s, bpm: v.bpm }; }
+            return { id, name: g.name, emoji: g.emoji, raw: best.s, bpm: Math.round(best.bpm) };
+        });
+        const top = Math.max(...scores.map(x => x.raw)), total = scores.reduce((t, x) => t + Math.exp(x.raw - top), 0);
+        scores.forEach(x => { x.pct = Math.exp(x.raw - top) / total; });
         return scores.sort((a, b) => b.pct - a.pct);
     }
 
@@ -589,7 +678,7 @@
         loop.runs.forEach(r => { r.name = chordName(r); r.roman = romanNumeral(r, key); });
 
         const loopBeats = loop.runs.reduce((s, r) => s + r.beats, 0);
-        const groove = grooveFeatures(env, fps, beats, pk);
+        const rc = rhythmCurve(x, sr), groove = grooveAt(rc, tempo.bpm), power = thirdless(bc);
         const numerals = loop.runs.map(r => r.roman.replace(/7|maj7/g, ''));
         const sevenBeats = loop.runs.filter(r => SEVENTHS.has(r.quality)).reduce((s, r) => s + r.beats, 0);
         const domBeats = loop.runs.filter(r => r.quality === 'dom7').reduce((s, r) => s + r.beats, 0);
@@ -601,16 +690,22 @@
         const features = {
             bpm: tempo.bpm,
             ...groove,
-            minor: key.mode === 'minor',
-            sev: sevenBeats / loopBeats,
-            dom: domBeats / loopBeats,
+            sustain: rc.sustain,
+            grit: rc.grit,
+            power,
+            minor: key.mode === 'minor' ? 1 : 0,
+            // a power chord's overtones can look like a 7th: don't count those
+            sev: sevenBeats / loopBeats * (1 - power),
+            dom: domBeats / loopBeats * (1 - power),
             changeRate: loop.runs.length / (loopBeats / 4),
             bright: clamp((centroid - 600) / 2000, 0, 1),
             popPattern: ['I', 'IV', 'V', 'vi'].filter(n => numSet.has(n)).length >= 3 && numSet.has('vi') ? 1 : 0,
             bluesPattern: [...numSet].every(n => ['I', 'IV', 'V'].includes(n)) && domBeats / loopBeats >= 0.5 ? 1 : 0,
             iiV: loop.runs.some((r, i) => r.roman.startsWith('ii') && (loop.runs[(i + 1) % loop.runs.length].roman.startsWith('V'))) ? 1 : 0,
         };
-        const genres = classify(features);
+        const variants = [features];
+        for (const m of [2, 0.5, 4 / 3, 3 / 4]) { const b = tempo.bpm * m; if (b >= 50 && b <= 200) variants.push({ ...features, ...grooveAt(rc, b), alt: m === 2 || m === 0.5 ? 0.6 : 1.5 }); }
+        const genres = classify(variants);
 
         return {
             duration,
@@ -709,51 +804,285 @@
     };
     const VEL = { X: 1.0, x: 0.8, g: 0.35 };
 
-    function bassNote(ctx, out, t, midi, dur, v) {
-        const f = mtof(midi);
-        const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
-        o1.type = 'sawtooth'; o1.frequency.value = f;
-        o2.type = 'sine'; o2.frequency.value = f;
-        const lp = filt(ctx, 'lowpass', 900, 3);
-        lp.frequency.setValueAtTime(900, t);
-        lp.frequency.exponentialRampToValueAtTime(260, t + Math.min(0.25, dur));
-        const g = ctx.createGain();
-        const end = t + Math.max(0.08, dur);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.42 * v, t + 0.01);
-        g.gain.setValueAtTime(0.42 * v, end - 0.04);
-        g.gain.exponentialRampToValueAtTime(0.0001, end);
-        o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(out);
-        o1.start(t); o2.start(t); o1.stop(end + 0.02); o2.stop(end + 0.02);
+    // ================= Bass and keys voices =================
+
+    // Real instruments, modelled: each note of a plucked or struck tone is rendered once into
+    // a buffer (cached per note) the way the instrument makes it, then played. Held tones
+    // (organ, pad, synth) run live. Every tone is pick-able; 'auto' uses the genre's own.
+    const TONES = {
+        bass: [
+            { id: 'electric', name: 'Electric bass' }, { id: 'upright', name: 'Upright bass' },
+            { id: 'sub', name: '808 sub' }, { id: 'synth', name: 'Synth bass' },
+        ],
+        keys: [
+            { id: 'piano', name: 'Grand piano' }, { id: 'epiano', name: 'Electric piano' }, { id: 'organ', name: 'Organ' },
+            { id: 'guitar', name: 'Clean guitar' }, { id: 'crunch', name: 'Crunch guitar' }, { id: 'pad', name: 'Warm pad' }, { id: 'synth', name: 'Synth stab' },
+        ],
+    };
+    const DEFAULT_TONES = {
+        pop: ['electric', 'piano'], rock: ['electric', 'crunch'], lofi: ['electric', 'epiano'], house: ['synth', 'piano'], funk: ['electric', 'guitar'],
+        reggae: ['sub', 'organ'], blues: ['electric', 'organ'], jazz: ['upright', 'piano'], ballad: ['electric', 'piano'],
+    };
+    function toneOf(track, part) {
+        const t = part === 'bass' ? track.bassTone : track.keysTone, ids = TONES[part].map(x => x.id);
+        if (t && ids.includes(t)) return t;
+        return (DEFAULT_TONES[track.genre] || DEFAULT_TONES.pop)[part === 'bass' ? 0 : 1];
     }
 
-    function playChord(ctx, out, t, notes, dur, v, tone, attack) {
-        const lp = filt(ctx, 'lowpass', tone === 'sawtooth' ? 2600 : 1800);
-        const g = ctx.createGain();
-        const level = (0.5 * v) / Math.sqrt(notes.length);
-        const end = t + Math.max(attack + 0.02, dur);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(level, t + attack);
-        g.gain.setValueAtTime(level, Math.max(t + attack, end - 0.06));
-        g.gain.exponentialRampToValueAtTime(0.0001, end + 0.25);
-        lp.connect(g); g.connect(out);
-        for (const n of notes) {
-            for (const detune of [-6, 6]) {
-                const o = ctx.createOscillator();
-                o.type = tone; o.frequency.value = mtof(n); o.detune.value = detune;
-                o.connect(lp);
-                o.start(t); o.stop(end + 0.3);
+    // ---- note renderers: (sampleRate, frequency, midi) -> Float32Array, peak about 0.6
+    // phasor bank: sin(k * w * t) for many partials without calling Math.sin per sample
+    function Phasor(w) { this.c = Math.cos(w); this.s = Math.sin(w); this.x = 1; this.y = 0; }
+    Phasor.prototype.step = function () { const x = this.x * this.c - this.y * this.s; this.y = this.x * this.s + this.y * this.c; this.x = x; return this.y; };
+    function finish(out, sr, attack, peakTo) {
+        const A = Math.max(1, Math.round(attack * sr)), R = Math.min(out.length, Math.round(0.02 * sr));
+        for (let i = 0; i < A && i < out.length; i++) out[i] *= i / A;
+        for (let i = 0; i < R; i++) out[out.length - 1 - i] *= i / R;
+        let pk = 0; for (let i = 0; i < out.length; i++) pk = Math.max(pk, Math.abs(out[i]));
+        if (pk > 0) { const g = peakTo / pk; for (let i = 0; i < out.length; i++) out[i] *= g; }
+        return out;
+    }
+    let seedN = 12345;
+    const rnd = () => { seedN = (seedN * 1103515245 + 12345) & 0x7fffffff; return seedN / 0x7fffffff * 2 - 1; };
+    const RENDER = {
+        // grand piano: stretched (slightly sharp) partials, two strings a hair apart that beat,
+        // a fast then slow decay, high partials dying first, and the felt hammer's thump
+        piano(sr, f, midi) {
+            const secs = clamp(3.6 - (midi - 36) * 0.04, 1.4, 3.6), n = Math.round(secs * sr), out = new Float32Array(n);
+            const B = 0.00012 * Math.pow(2, (midi - 48) / 18), bright = 2200 + (midi - 36) * 45;
+            for (let k = 1; k <= 20; k++) {
+                const fk = f * k * Math.sqrt(1 + B * k * k);
+                if (fk > Math.min(9000, sr / 2.2)) break;
+                const a = Math.exp(-(k - 1) * f / bright) / Math.pow(k, 0.8);
+                const t1 = 0.18 / (1 + 0.2 * k), t2 = secs * 0.5 / (1 + 0.1 * k);
+                for (const [det, w] of [[1, 0.55], [1.0006 + 0.0002 * (k % 3), 0.45]]) {
+                    const P = new Phasor(2 * Math.PI * fk * det / sr), r1 = Math.exp(-1 / (t1 * sr)), r2 = Math.exp(-1 / (t2 * sr));
+                    let e1 = 0.6 * a * w, e2 = 0.4 * a * w;
+                    for (let i = 0; i < n; i++) { out[i] += P.step() * (e1 + e2); e1 *= r1; e2 *= r2; }
+                }
             }
+            let lp = 0; const H = Math.round(0.008 * sr);
+            for (let i = 0; i < H; i++) { lp += 0.2 * (rnd() - lp); out[i] += lp * 0.25 * (1 - i / H); }
+            return finish(out, sr, 0.0015, 0.6);
+        },
+        // electric piano: two-operator FM, a bright bark that settles into a bell-like sine, plus the tine ping
+        epiano(sr, f, midi) {
+            const secs = clamp(3 - (midi - 48) * 0.03, 1.3, 3), n = Math.round(secs * sr), out = new Float32Array(n);
+            const w = 2 * Math.PI * f / sr, wt = 2 * Math.PI * Math.min(f * 14, sr / 2.5) / sr, tau = 1.5 * clamp(1 - (midi - 48) / 70, 0.4, 1.3);
+            for (let i = 0; i < n; i++) {
+                const t = i / sr, I = 1.5 * Math.exp(-t / 0.16) + 0.3;
+                out[i] = (Math.sin(w * i + I * Math.sin(w * i)) + 0.12 * Math.exp(-t / 0.04) * Math.sin(wt * i)) * Math.exp(-t / tau);
+            }
+            return finish(out, sr, 0.001, 0.55);
+        },
+        // plucked string (Karplus-Strong): a burst of noise shaped by where the pick hits,
+        // circulating in a tuned delay line that loses its highs each time round, plus a body
+        guitar(sr, f, midi) {
+            const secs = 2.4, n = Math.round(secs * sr), out = new Float32Array(n);
+            const L = sr / f - 0.5, N = Math.max(2, Math.floor(L)), frac = L - N, buf = new Float32Array(N), pick = Math.max(1, Math.round(N * 0.18));
+            for (let i = 0; i < N; i++) buf[i] = rnd();
+            for (let i = N - 1; i >= pick; i--) buf[i] -= 0.9 * buf[i - pick]; // where the pick hits the string
+            let lp = 0, mean = 0;
+            for (let i = 0; i < N; i++) { lp += 0.6 * (buf[i] - lp); buf[i] = lp; mean += lp / N; }
+            for (let i = 0; i < N; i++) buf[i] -= mean;
+            const t60 = clamp(4.5 - (midi - 40) * 0.07, 1.2, 4.5), rho = Math.pow(10, -3 / (t60 * f)), g = (1 - frac) / (1 + frac);
+            // the guitar body: two gentle resonances near 100 and 200 Hz
+            const res = [100, 205].map(hz => ({ c: 2 * 0.996 * Math.cos(2 * Math.PI * hz / sr), r2: 0.996 * 0.996, y1: 0, y2: 0 }));
+            let p = 0, ax = 0, ay = 0;
+            for (let i = 0; i < n; i++) {
+                const a = buf[p], b = buf[(p + 1) % N], avg = rho * 0.5 * (a + b);
+                const y = g * avg + ax - g * ay; ax = avg; ay = y; // allpass: tunes the fractional part of the period
+                buf[p] = y; p = (p + 1) % N;
+                let body = 0;
+                for (const R of res) { const v = a + R.c * R.y1 - R.r2 * R.y2; R.y2 = R.y1; R.y1 = v; body += v; }
+                out[i] = a + 0.004 * body;
+            }
+            return finish(out, sr, 0.0008, 0.6);
+        },
+        // finger-picked electric bass: a bright pluck that mellows quickly, long round sustain,
+        // and a touch of drive so the notes still come through phone speakers
+        electric(sr, f, midi) {
+            return pluckedBass(sr, f, { secs: 2.2, fc0: 420, fcAdd: 2600, fcT: 0.07, decay: 1.3, attack: 0.003, drive: 1.6, thump: 0.08, bend: 0 });
+        },
+        // upright: woodier, shorter, a little slide into pitch and the slap of the string on the board
+        upright(sr, f, midi) {
+            return pluckedBass(sr, f, { secs: 1.6, fc0: 260, fcAdd: 1500, fcT: 0.035, decay: 0.65, attack: 0.007, drive: 1.2, thump: 0.22, bend: 0.015 });
+        },
+        // 808: a sine that drops into pitch and rings long, driven for harmonics a phone can play
+        sub(sr, f, midi) {
+            const secs = 2.2, n = Math.round(secs * sr), out = new Float32Array(n);
+            let ph = 0;
+            for (let i = 0; i < n; i++) {
+                const t = i / sr, fi = f * (1 + 0.7 * Math.exp(-t / 0.03));
+                ph += 2 * Math.PI * fi / sr;
+                out[i] = Math.tanh(2.4 * (Math.sin(ph) + 0.15 * Math.sin(2 * ph)) * Math.exp(-t / 1.1)) * (t < 0.003 ? 1.4 : 1);
+            }
+            return finish(out, sr, 0.0015, 0.7);
+        },
+    };
+    RENDER.crunch = RENDER.guitar; // same strings, driven live through an amp (see playKeys)
+    function pluckedBass(sr, f, o) {
+        const n = Math.round(o.secs * sr), out = new Float32Array(n), K = Math.max(1, Math.min(20, Math.floor(4500 / f)));
+        // each partial is a point turning round a circle: one small rotation per sample, re-aimed every block
+        const X = new Float64Array(K + 1).fill(1), Y = new Float64Array(K + 1), BLK = 64;
+        for (let i0 = 0; i0 < n; i0 += BLK) {
+            const t = i0 / sr, fc = o.fc0 + o.fcAdd * Math.exp(-t / o.fcT), env = 0.75 * Math.exp(-t / o.decay) + 0.25 * Math.exp(-t / 0.12);
+            const fi = f * (1 - o.bend * Math.exp(-t / 0.03)), i1 = Math.min(n, i0 + BLK);
+            for (let k = 1; k <= K; k++) {
+                const a = Math.exp(-k * f / fc) / k * env, w = 2 * Math.PI * k * fi / sr, c = Math.cos(w), sn = Math.sin(w);
+                let x = X[k], y = Y[k];
+                for (let i = i0; i < i1; i++) { const nx = x * c - y * sn; y = x * sn + y * c; x = nx; out[i] += a * y; }
+                const r = 1 / Math.hypot(x, y); X[k] = x * r; Y[k] = y * r; // keep it on the circle
+            }
+        }
+        let lp = 0; const T = Math.round(0.012 * sr);
+        for (let i = 0; i < T; i++) { lp += 0.08 * (rnd() - lp); out[i] += lp * o.thump * 4 * (1 - i / T); }
+        let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
+        const d = o.drive, nd = Math.tanh(d);
+        for (let i = 0; i < n; i++) out[i] = Math.tanh(d * out[i] / (pk || 1)) / nd;
+        return finish(out, sr, o.attack, 0.7);
+    }
+    const NOTE_BUF = new Map();
+    function noteBuf(ctx, tone, midi) {
+        const sr = ctx.sampleRate, key = tone + ':' + midi + ':' + sr;
+        let b = NOTE_BUF.get(key);
+        if (b) { NOTE_BUF.delete(key); NOTE_BUF.set(key, b); return b; }
+        const data = RENDER[tone](sr, mtof(midi), midi);
+        b = ctx.createBuffer(1, data.length, sr); b.getChannelData(0).set(data);
+        NOTE_BUF.set(key, b);
+        if (NOTE_BUF.size > 140) NOTE_BUF.delete(NOTE_BUF.keys().next().value);
+        return b;
+    }
+    // one rendered note: start at t, hold for dur, then let go like a hand lifting off
+    function playBuf(ctx, out, t, buf, dur, v, release) {
+        const s = ctx.createBufferSource(), g = ctx.createGain(), end = t + Math.max(0.05, dur);
+        s.buffer = buf; g.gain.setValueAtTime(v, t);
+        if (end < t + buf.duration) { g.gain.setValueAtTime(v, end); g.gain.setTargetAtTime(0, end, release / 3); }
+        s.connect(g); g.connect(out); s.start(t); s.stop(Math.min(t + buf.duration, end + release * 2) + 0.02);
+    }
+    function organWave(ctx) {
+        let w = ORGAN.get(ctx);
+        if (!w) { // drawbars 16' 8' 5 1/3' 4' 2 2/3' 2' on a fundamental an octave down
+            const re = new Float32Array(9), im = new Float32Array(9);
+            [[1, 0.45], [2, 1], [3, 0.5], [4, 0.6], [6, 0.28], [8, 0.32]].forEach(([k, a]) => { im[k] = a; });
+            w = ctx.createPeriodicWave(re, im); ORGAN.set(ctx, w);
+        }
+        return w;
+    }
+    const ORGAN = new WeakMap();
+    const CURVES = new Map();
+    function driveCurve(k) {
+        let c = CURVES.get(k);
+        if (!c) { c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } CURVES.set(k, c); }
+        return c;
+    }
+
+    // levels that put every tone at about the same loudness in the mix
+    const BASS_GAIN = { electric: 0.5, upright: 0.62, sub: 0.42, synth: 0.5 };
+    const KEYS_GAIN = { piano: 2.7, epiano: 1.25, organ: 2.4, guitar: 2.3, crunch: 1.1, pad: 1.1, synth: 1.4 };
+    function bassNote(ctx, out, t, midi, dur, v, tone) {
+        tone = BASS_GAIN[tone] ? tone : 'electric'; v *= BASS_GAIN[tone];
+        if (tone === 'synth') { // two detuned saws and a sub square through a squelchy resonant filter
+            const f = mtof(midi), end = t + Math.max(0.08, dur);
+            const lp = filt(ctx, 'lowpass', 2400, 7), g = ctx.createGain(), sh = ctx.createWaveShaper();
+            sh.curve = driveCurve(1.5);
+            lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(320, t + Math.min(0.18, dur));
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.004);
+            g.gain.setValueAtTime(0.5 * v, end - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, end + 0.03);
+            for (const [type, mul, det, lvl] of [['sawtooth', 1, -8, 0.5], ['sawtooth', 1, 8, 0.5], ['square', 0.5, 0, 0.35]]) {
+                const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.value = f * mul; o.detune.value = det; og.gain.value = lvl;
+                o.connect(og); og.connect(lp); o.start(t); o.stop(end + 0.06);
+            }
+            lp.connect(sh); sh.connect(g); g.connect(out);
+            return;
+        }
+        playBuf(ctx, out, t, noteBuf(ctx, tone, midi), dur, 0.85 * v, tone === 'sub' ? 0.12 : 0.06);
+    }
+
+    function playKeys(ctx, out, t, notes, dur, v, tone, step) {
+        if (!KEYS_GAIN[tone]) tone = 'piano';
+        const n = notes.length, level = v * KEYS_GAIN[tone] / Math.sqrt(n);
+        if (tone === 'organ') {
+            const end = t + Math.max(0.06, dur), g = ctx.createGain(), w = organWave(ctx), sh = ctx.createWaveShaper();
+            // the wobble of a spinning speaker: a slow vibrato, its own for each chord so nothing is left running
+            const lfo = ctx.createOscillator(), vib = ctx.createGain(); lfo.frequency.value = 6.2; vib.gain.value = 7; lfo.connect(vib); lfo.start(t); lfo.stop(end + 0.08);
+            sh.curve = driveCurve(1.3);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32 * level, t + 0.006);
+            g.gain.setValueAtTime(0.32 * level, end); g.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
+            for (const m of notes) { const o = ctx.createOscillator(); o.setPeriodicWave(w); o.frequency.value = mtof(m) / 2; vib.connect(o.detune); o.connect(sh); o.start(t); o.stop(end + 0.08); }
+            // key click
+            const c = noiseSrc(ctx, t, 0.01), cg = envGain(ctx, t, 0.05 * level, 0.0005, 0.006);
+            chain(c, filt(ctx, 'bandpass', 2500, 1), cg, out);
+            sh.connect(g); g.connect(out);
+            return;
+        }
+        if (tone === 'pad' || tone === 'synth') {
+            const pad = tone === 'pad', end = t + Math.max(0.05, dur), lp = filt(ctx, 'lowpass', pad ? 1400 : 3800, pad ? 0.7 : 2.5), g = ctx.createGain();
+            const atk = pad ? 0.28 : 0.004, rel = pad ? 0.6 : 0.08, lvl = (pad ? 0.2 : 0.28) * level;
+            if (!pad) { lp.frequency.setValueAtTime(4200, t); lp.frequency.exponentialRampToValueAtTime(700, t + 0.16); }
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(lvl, t + atk);
+            g.gain.setValueAtTime(lvl, Math.max(t + atk, end)); g.gain.exponentialRampToValueAtTime(0.0001, Math.max(t + atk, end) + rel);
+            for (const m of notes) for (const det of pad ? [-9, 0, 9] : [-12, 12]) {
+                const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = det;
+                o.connect(lp); o.start(t); o.stop(Math.max(t + atk, end) + rel + 0.1);
+            }
+            lp.connect(g); g.connect(out);
+            return;
+        }
+        // rendered tones: piano, electric piano, guitar (strummed: down on the beat, up between)
+        const gtr = tone === 'guitar' || tone === 'crunch', up = gtr && step % 4 === 2;
+        let dest = out;
+        if (tone === 'crunch') { // a small amp: drive, then a speaker cabinet's top-end roll-off
+            const sh = ctx.createWaveShaper(), cab = filt(ctx, 'lowpass', 3800, 0.9), g = ctx.createGain();
+            sh.curve = driveCurve(5); sh.oversample = '2x'; g.gain.value = 0.55;
+            sh.connect(cab); cab.connect(g); g.connect(out); dest = sh;
+            // a live context keeps a connected amp alive: unplug it once the chord has rung out
+            if (typeof OfflineAudioContext === 'undefined' || !(ctx instanceof OfflineAudioContext)) setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, (t - ctx.currentTime + dur + 1.5) * 1000);
+        }
+        const order = up ? notes.slice().reverse() : notes;
+        order.forEach((m, i) => playBuf(ctx, dest, t + (gtr ? i * 0.011 : (i % 2) * 0.003), noteBuf(ctx, tone === 'crunch' ? 'guitar' : tone, m), dur, level * (gtr && up ? 0.8 : 1), tone === 'piano' ? 0.12 : 0.07));
+    }
+
+    function voiceChord(chord, g, tone) {
+        const q = QUALITIES[chord.quality];
+        if (tone === 'guitar' || tone === 'crunch') {
+            // an open-position guitar shape: root low, fifth, octave, third, top fifth
+            let r = 40 + chord.root; if (r < 43) r += 12;
+            if (g.keys.voicing === 'power') return [r, r + 7, r + 12];
+            const top = q.iv.length > 3 ? r + q.iv[3] + 12 : r + 19;
+            return [r, r + 7, r + 12, r + q.iv[1] + 12, top];
+        }
+        let ivs = q.iv.slice();
+        if (g.keys.voicing === 'power') ivs = [0, 7, 12];
+        else if (g.colour && ivs.length === 3) ivs.push(q.minor ? 10 : 11); // lush 7th colours
+        let base = 48 + chord.root;
+        if (base < 52) base += 12;
+        const notes = ivs.map(i => base + i);
+        if (tone === 'piano' || tone === 'epiano') notes.unshift(base - 12 + (ivs.length > 3 ? 7 : 0)); // left hand: a low root or fifth under the chord
+        return notes;
+    }
+
+    /** A quick taste of one tone: a little bass line, or one chord, played straight away. */
+    function audition(ctx, out, part, tone, genre) {
+        const t = ctx.currentTime + 0.04, g = GENRES[genre] || GENRES.pop;
+        if (part === 'bass') [36, 43, 48, 46, 43].forEach((m, i) => bassNote(ctx, out, t + i * 0.24, m, 0.22, 0.85, tone));
+        else {
+            playKeys(ctx, out, t, voiceChord({ root: 0, quality: 'maj' }, g, tone), 0.9, 0.5, tone, 0);
+            playKeys(ctx, out, t + 0.96, voiceChord({ root: 9, quality: 'min' }, g, tone), 1.1, 0.5, tone, 0);
         }
     }
 
-    function voiceChord(chord, g) {
-        let ivs = QUALITIES[chord.quality].iv.slice();
-        if (g.keys.voicing === 'power') ivs = [0, 7, 12];
-        else if (g.colour && ivs.length === 3) ivs.push(QUALITIES[chord.quality].minor ? 10 : 11); // lush 7th colours
-        let base = 48 + chord.root;
-        if (base < 52) base += 12;
-        return ivs.map(i => base + i);
+    /** Render the notes a track will use ahead of time, a few at a time, so the first bars don't stutter. */
+    function prepare(ctx, track) {
+        const g = GENRES[track.genre], bt = toneOf(track, 'bass'), kt = toneOf(track, 'keys'), jobs = [];
+        for (const c of track.progression) {
+            if (RENDER[bt]) for (const off of [0, 7, 12, 3, 4, 9, 10, -1, 1, 5]) jobs.push([bt, 36 + c.root + off]);
+            if (RENDER[kt] && g.keys) for (const m of voiceChord(c, g, kt)) jobs.push([kt === 'crunch' ? 'guitar' : kt, m]);
+        }
+        const seen = new Set(), todo = jobs.filter(([t, m]) => { const k = t + m; if (seen.has(k)) return false; seen.add(k); return true; });
+        return new Promise(res => {
+            const next = () => { const t0 = Date.now(); while (todo.length && Date.now() - t0 < 12) { const [t, m] = todo.shift(); noteBuf(ctx, t, m); } if (todo.length) setTimeout(next, 0); else res(); };
+            next();
+        });
     }
 
     function buildMaster(ctx, dest, volume) {
@@ -814,7 +1143,7 @@
         }
 
         if (layers.bass) {
-            const root = 36 + chord.root;
+            const root = 36 + chord.root, bt = toneOf(track, 'bass');
             const third = QUALITIES[chord.quality].iv[1];
             if (g.bass === 'walk') {
                 if (bar16 % 4 === 0) {
@@ -823,7 +1152,7 @@
                     if (beatIn === 0) midi = root;
                     else if (beatIn === beatsIn - 1 && next) midi = 36 + next.root + (next.root % 2 ? -1 : 1); // chromatic approach
                     else midi = root + [third, 7, 12, 7][beatIn % 4];
-                    bassNote(ctx, bus(out, 'bass'), t, midi, stepDur * 3.6, 0.85);
+                    bassNote(ctx, bus(out, 'bass'), t, midi, stepDur * 3.6, 0.85, bt);
                 }
             } else {
                 const ch = g.bass[bar16];
@@ -831,18 +1160,20 @@
                     let len = 1;
                     while (bar16 + len < 16 && g.bass[bar16 + len] === '.' && stepInChord + len < chordSteps) len++;
                     const off = { x: 0, f: 7, o: 12, t: third, 6: 9 }[ch] || 0;
-                    bassNote(ctx, bus(out, 'bass'), t, root + off, len * stepDur * 0.9, 0.85);
+                    bassNote(ctx, bus(out, 'bass'), t, root + off, len * stepDur * 0.9, 0.85, bt);
                 }
             }
         }
 
         if (layers.keys && g.keys) {
-            const notes = voiceChord(chord, g);
-            if (g.keys.mode === 'pad') {
-                if (stepInChord === 0) playChord(ctx, bus(out, 'keys'), t, notes, chordSteps * stepDur, g.keys.vol, g.keys.tone, 0.08);
+            const kt = toneOf(track, 'keys'), notes = voiceChord(chord, g, kt), gtr = kt === 'guitar' || kt === 'crunch';
+            if (g.keys.mode === 'pad' || kt === 'pad') {
+                // held chords; a guitar strums them again half way through a long chord
+                const half = gtr && chordSteps >= 16 && stepInChord === 8;
+                if (stepInChord === 0 || half) playKeys(ctx, bus(out, 'keys'), t, notes, (half || gtr && chordSteps >= 16 ? 8 : chordSteps) * stepDur, g.keys.vol, kt, half ? 2 : 0);
             } else {
                 const ch = g.keys.pat[bar16];
-                if (ch && ch !== '.') playChord(ctx, bus(out, 'keys'), t, notes, g.keys.len, g.keys.vol * (VEL[ch] || 0.8), g.keys.tone, 0.005);
+                if (ch && ch !== '.') playKeys(ctx, bus(out, 'keys'), t, notes, Math.max(g.keys.len, { piano: 0.18, epiano: 0.18, organ: 0.15, synth: 0.13 }[kt] || 0), g.keys.vol * (VEL[ch] || 0.8), kt, bar16);
             }
         }
     }
@@ -945,5 +1276,5 @@
         return new Blob([data], { type: 'audio/wav' });
     }
 
-    window.JamEngine = { analyze, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster };
+    window.JamEngine = { analyze, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster, TONES, DEFAULT_TONES, toneOf, prepare, audition };
 })();

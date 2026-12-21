@@ -229,21 +229,22 @@ Play 10–30 s of a chord progression (guitar, keys, ukulele…) into the mic, u
 |------|-----|
 | 🥁 Tempo & beat grid | Noise-floor-aware spectral-flux onsets → autocorrelation with a tempo prior; beat phase locked to low-frequency (downstroke/bass) onsets |
 | 🎼 Chords & key | Peak-picked chromagram per beat, matched against major/minor/7/m7/maj7 templates with a bass-note bonus; repeating loop found by consensus across repetitions (up to 12 bars, e.g. 12-bar blues); key via Krumhansl–Schmuckler profiles; Roman numerals shown |
-| 🎨 Genre & feel | Rule-based scoring from tempo, swing ratio, off-beat accents, strum density, 7th-chord usage and progression shape (I–V–vi–IV, ii–V–I, I–IV–V blues) across Pop, Rock, Lo-fi Hip-hop, House, Funk, Reggae, Blues Shuffle, Jazz and Ballad |
-| 🔁 Beat loop | Web Audio synth drums, bass (incl. walking bass) and keys following your progression; change style, tempo (½×/2×), swing, layers and variations live; export as WAV |
+| 🎨 Genre & feel | Each genre scores the riff on tempo, swing (read from how hits fall between beats, whatever the phase), how long notes ring, how busy the strumming is, how bright and gritty it sounds, power chords, 7th-chord colours and progression shape (I–V–vi–IV, ii–V–I, 12-bar blues). A riff is also tried at half, double and 3:4 time, so one felt in half time can still be jazz. Pop, Rock, Lo-fi Hip-hop, House, Funk, Reggae, Blues Shuffle, Jazz and Ballad |
+| 🔁 Beat loop | Drums, bass (incl. walking bass) and keys following your progression. Bass and keys are modelled instruments: electric, upright, 808 sub or synth bass; grand piano, electric piano, organ, clean or crunch guitar, pad or synth stab. Each genre has its own sound and you can pick any tone (tap one to hear it). Change style, mix and variations live; export as WAV |
 
-All analysis and synthesis run in the browser (`frontend/jam.js`) — audio never leaves the device. Microphone capture needs HTTPS or `localhost`; otherwise upload a file. Genre detection is heuristic, so the style can be changed with one tap.
+All analysis and synthesis run in the browser (`frontend/jam-engine.js`) — audio never leaves the device. Microphone capture needs HTTPS or `localhost`; otherwise upload a file. Genre detection is heuristic, so the style can be changed with one tap.
 
 > The Games section was removed from the web app. The `/api/games/*` endpoints remain because the Flutter app (`flutter_app/lib/screens/games_screen.dart`) still uses them.
 
 ### 3. AI DJ Studio
 
-Professional-style dual turntable mixing interface.
+Two decks that read each track's tempo, beat grid and key, then beat-match and mix them.
 
-- 🎚️ Dual deck audio playback
-- 🔄 Crossfader for smooth transitions
-- 🤖 Auto-mix with AI-powered crossfading
-- 🎛️ Individual deck controls
+- 🎵 **30 royalty-free tracks** built in (credits and licences in [docs/MUSIC.md](docs/MUSIC.md))
+- ➕ **Add your own songs** from the phone or computer: they are decoded, analysed and squeezed to Opus in the browser tab only, never uploaded or stored, and gone when the tab closes
+- 🔄 Sync, crossfader, hot cues, loops and scratching
+- 🤖 Auto-mix picks the next track by tempo and key and mixes it in on the beat
+- The AI DJ never calls YouTube: the YouTube API is only used in the Jukebox to look up song details
 
 ---
 

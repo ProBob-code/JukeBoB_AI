@@ -50,3 +50,11 @@
 /_blob/bcc8aa2c18d9162c5ffba3ae6528e88c
   Content-Type: image/png
   Cache-Control: public, max-age=31536000, immutable
+
+# AI DJ library: the tracks never change under one name, the list may
+/music/*.m4a
+  Content-Type: audio/mp4
+  Cache-Control: public, max-age=2592000
+
+/music/library.json
+  Cache-Control: public, max-age=3600
