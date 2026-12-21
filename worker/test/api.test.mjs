@@ -23,6 +23,8 @@ const VIDEOS = {
   AAAAAAAAAAA: { title: 'Sunset Drive (Official Audio)', channelTitle: 'Nova Lights - Topic', duration: 'PT1M10S' },
   BBBBBBBBBBB: { title: 'Paper Boats', channelTitle: 'Harbor Kids - Topic', duration: 'PT3M2S' },
   CCCCCCCCCCC: { title: 'Nova Lights - Sunset Drive (Live)', channelTitle: 'Fan Uploads', duration: 'PT5M1S' },
+  DDDDDDDDDDD: { title: 'Night Market', channelTitle: 'Tide Radio - Topic', duration: 'PT1M10S' },
+  EEEEEEEEEEE: { title: 'Quiet Lanes', channelTitle: 'Moss & Co - Topic', duration: 'PT1M10S' },
 };
 const video = (id) => ({ id, snippet: { title: VIDEOS[id].title, channelTitle: VIDEOS[id].channelTitle, thumbnails: {} }, contentDetails: { duration: VIDEOS[id].duration }, status: { embeddable: true } });
 
@@ -384,6 +386,56 @@ test('two hosts teach a song, an admin approves it, then only hearing it counts,
   assert.equal((await call('POST', '/api/v1/parties/' + code + '/end', { token: ht })).status, 200);
   const after = (await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j.print;
   assert.equal(after.hosts, 3); assert.equal(after.merged, 1);
+});
+
+test('music from next door: a known song lining up stronger than the marked one stops the charge', async () => {
+  const D = 'yt:DDDDDDDDDDD', E = 'yt:EEEEEEEEEEE', d = song(11, 70), e = song(12, 70);
+  const hearAll = async (host, play, codes) => {
+    let last = null;
+    for (const c of FP.clips(codes)) { host.put({ t: 'hear', play, t0: c.t0, t1: c.t1, h: FP.toB64(c.pairs) }); last = await host.until('heard'); }
+    return last;
+  };
+  // the JukeBoBs team teaches both songs at a listening session
+  const admin = await staffToken(), lc = await newParty(admin, 'Listening session 2');
+  const lh = socket(lc, admin);
+  await lh.next();
+  for (const [sid, x, started, seed] of [[D, d, 1001, 71], [E, e, 1002, 72]]) {
+    lh.put({ t: 'state', s: { phase: 'live', now: { sid, started } } });
+    await lh.until('song');
+    await hearAll(lh, String(started), FP.shift(FP.codes(slice(room(x, seed, { snrDb: 3 }), 0, 60)), 0));
+  }
+  assert.equal((await call('POST', '/api/v1/parties/' + lc + '/end', { token: admin })).status, 200);
+  lh.close();
+  for (const sid of [D, E]) assert.ok((await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j.song.known, sid + ' known');
+
+  // a party: Night Market plays, with Quiet Lanes a little quieter from next door; Night Market isn't in the queue
+  const mixed = d.map((v, i) => v + 0.8 * e[i]);
+  const ht = (await pass('Next door host')).token, gt = (await pass('Next door fan')).token, code = await newParty(ht, 'Next door');
+  const host = socket(code, ht);
+  await host.next();
+  const guest = socket(code, gt);
+  await guest.next(); await host.until('join');
+  guest.put({ t: 'act', name: 'bid', a: { sid: E, amt: 20, round: 1 } });
+  await guest.until('wallet'); await host.until('act');
+  // the host marks Quiet Lanes: on its own it would line up, but Night Market lines up stronger
+  host.put({ t: 'state', s: { phase: 'live', now: { sid: E, started: 1101 } } });
+  assert.equal((await host.until('song')).known, true);
+  const h = await hearAll(host, '1101', FP.shift(FP.codes(slice(room(mixed, 81, { snrDb: 6 }), 0, 60)), 0));
+  assert.equal(h.confirmed, false, JSON.stringify(h)); assert.ok(h.score >= 60, 'Quiet Lanes lines up well enough to confirm on its own: ' + h.score);
+  host.put({ t: 'charge', who: 'Next door fan', amt: 20, round: 1, sid: E, song: 'Quiet Lanes' });
+  assert.equal((await host.until('error')).msg, "JukeBoBs heard a different song, so the bid wasn't charged.");
+
+  // the host marks what is really playing: it is confirmed and charged, the quieter song doesn't get in the way
+  guest.put({ t: 'act', name: 'bid', a: { sid: D, amt: 20, round: 2 } });
+  await guest.until('wallet'); await host.until('act');
+  host.put({ t: 'state', s: { phase: 'live', now: { sid: D, started: 1102 } } });
+  assert.equal((await host.until('song')).known, true);
+  const ok = await hearAll(host, '1102', FP.shift(FP.codes(slice(room(mixed, 82, { snrDb: 6 }), 0, 60)), 0));
+  assert.equal(ok.confirmed, true, JSON.stringify(ok));
+  host.put({ t: 'charge', who: 'Next door fan', amt: 20, round: 2, sid: D, song: 'Night Market' });
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal((await me(gt)).ledger[0].text, 'Played: Night Market · AI heard 30 s');
+  host.close(); guest.close();
 });
 
 test('anyone registers a song by its details, the admin checks it, and the queue shows demand', async () => {

@@ -130,7 +130,7 @@ Song recognition is built in and uses no paid service (`frontend/fingerprint.js`
   audio/video) of the right length. Covers, live takes, remixes, slowed/8D edits and lyric
   videos are passed over unless asked for. A host's device never supplies the link.
 - **Charging.** A bid is charged only for the song it was made on.
-  - If JukeBoBs knows the song, the party room must have heard 30 seconds of it.
+  - If JukeBoBs knows the song, the party room must have heard 30 seconds of it, and no other song JukeBoBs knows may sound stronger in those seconds (music from next door, or the wrong song marked). Otherwise the bid isn't charged.
   - If not yet, the host must have had it marked as playing for 30 seconds by the server's clock.
   - If the room hears a different known song, the bid isn't charged.
 - **Name that song** (Jukebox tab). 18 seconds of the room are matched against every song
