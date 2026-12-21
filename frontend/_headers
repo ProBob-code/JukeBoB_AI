@@ -58,3 +58,11 @@
 
 /music/library.json
   Cache-Control: public, max-age=3600
+
+/_blob/e77aeb3704217276da5f3b3a804391d5
+  Content-Type: image/webp
+  Cache-Control: public, max-age=31536000, immutable
+
+/_blob/7529028e3c45507d10d8dec41b43fa1b
+  Content-Type: image/webp
+  Cache-Control: public, max-age=31536000, immutable
