@@ -42,7 +42,7 @@
 
   // ------------------------------------------------------------------ assets
   // Claude Design serves images as /_blob/<hash>. The same files live in frontend/_blob/.
-  var PATCH = 'a19038b6458c535283293302b523c6ea'; // torn yellow brick-wall patch the hero sprays onto
+  var PATCH = 'e77aeb3704217276da5f3b3a804391d5'; // torn yellow brick-wall patch the hero sprays onto
   var BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     return s ? s.slice(0, s.lastIndexOf('/') + 1) : '';
