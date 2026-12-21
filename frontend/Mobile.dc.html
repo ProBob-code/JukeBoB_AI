@@ -23,27 +23,28 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
 <div style="width: 100%; min-width: 320px; overflow-x: hidden; font-family: 'Space Grotesk', system-ui, sans-serif; color: #FDF9F5; background: #111010; overflow-x: hidden">
 
   <!-- app bar -->
-  <header class="wall-dark" style="position: sticky; top: 0; z-index: 5; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 3px solid #111010; background-color: #141214">
-    <a href="#top" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #FDF9F5">
-      <img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="" style="width: 40px; height: 40px; border: 3px solid #111010; border-radius: 11px; transform: rotate(-6deg); box-shadow: 3px 3px 0 #111010">
-      <span style="font-family: 'Bowlby One', sans-serif; font-size: 21px">JUKEBOBs</span>
+  <header class="wall-dark" style="position: sticky; top: 0; z-index: 5; padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 3px solid #111010; background-color: #141214">
+    <a href="#top" style="display: flex; align-items: center; gap: 8px; min-width: 0; text-decoration: none; color: #FDF9F5">
+      <img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="" style="width: 34px; height: 34px; border: 3px solid #111010; border-radius: 11px; transform: rotate(-6deg); box-shadow: 3px 3px 0 #111010">
+      <span style="font-family: 'Bowlby One', sans-serif; font-size: 18px; white-space: nowrap">JUKEBOBs</span>
     </a>
-    <div style="display: flex; align-items: center; gap: 8px">
-      <a href="app.html?login=1" style="color: #FDF9F5; text-decoration: none; font-weight: 700; font-size: 14px; padding: 0 6px; min-height: 44px; display: inline-flex; align-items: center">Log in</a>
-      <a href="app.html?go=join" style="background: #FF2E88; color: #111010; text-decoration: none; font-weight: 700; font-size: 14px; padding: 0 14px; min-height: 44px; display: inline-flex; align-items: center; border: 3px solid #111010; border-radius: 999px; box-shadow: 3px 3px 0 #111010">Join</a>
+    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0">
+      <a href="app.html?login=1" style="color: #FDF9F5; text-decoration: none; font-weight: 700; font-size: 14px; padding: 0 6px; min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap">Log in</a>
+      <a href="app.html?go=join" style="background: #FF2E88; color: #111010; text-decoration: none; font-weight: 700; font-size: 14px; padding: 0 12px; min-height: 44px; display: inline-flex; align-items: center; border: 3px solid #111010; border-radius: 999px; box-shadow: 3px 3px 0 #111010">Join</a>
       <button type="button" aria-label="Open menu" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: #FDF9F5; border: 3px solid #111010; border-radius: 12px; box-shadow: 3px 3px 0 #111010; cursor: pointer; padding: 0">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111010" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
       </button>
     </div>
   </header>
 
+  <main>
   <!-- hero -->
   <section class="wall-dark" style="padding: 20px 0 36px; display: flex; flex-direction: column; gap: 20px; border-bottom: 4px solid #111010">
-    <span style="align-self: flex-start; margin-left: 16px; font-family: 'Permanent Marker', cursive; font-size: 15px; color: #111010; background: #FDF9F5; padding: 5px 12px; border: 3px solid #111010; transform: rotate(-3deg); box-shadow: 3px 3px 0 #FF2E88">live party OS · crowd runs the playlist</span>
-    <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0">Turn every guest into the DJ.</h1>
-    <div class="jb-patch" style="width: calc(100% + 14px); margin-left: -7px; aspect-ratio: 820 / 480; transform: rotate(-1.5deg)"><canvas ref="{{setCanvas}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas></div>
+    <span style="align-self: flex-start; margin-left: 16px; font-family: 'Permanent Marker', cursive; font-size: 15px; color: #111010; background: #FDF9F5; padding: 5px 12px; border: 3px solid #111010; transform: rotate(-3deg); box-shadow: 3px 3px 0 #FF2E88">for house parties, bars &amp; cafés</span>
+    <!-- open with the question every party has, then answer it -->
+    <h1 style="margin: 0 16px; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 44px; line-height: 1; color: #FDF9F5; text-shadow: 4px 4px 0 #111010">Who picks the <span style="color: #FFDE59; text-shadow: 4px 4px 0 #FF2E88">next song?</span></h1>
     <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 14px">
-      <p style="margin: 0; font-size: 17px; line-height: 1.5; color: #FDF9F5; background: rgba(17,16,16,0.78); padding: 12px 14px; border-radius: 14px">Scan, request, vote, bid and react. The crowd builds the queue, the host gets paid.</p>
+      <p style="margin: 0; font-size: 17px; line-height: 1.5; color: #FDF9F5; background: rgba(17,16,16,0.78); padding: 12px 14px; border-radius: 14px">Right now, whoever grabbed the aux cord. JukeBoBs hands it to the whole room: guests scan a QR, request songs and vote them up. Want yours next? Bid a few coins. <b>Nobody pays unless their song plays.</b></p>
       <a href="app.html?go=create" style="display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; background: #FFDE59; color: #111010; text-decoration: none; font-family: 'Bowlby One', sans-serif; font-size: 18px; border: 4px solid #111010; border-radius: 16px; box-shadow: 5px 5px 0 #111010">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v4"></path></svg>
         Host a party
@@ -52,6 +53,9 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3M21 14v7h-7"></path></svg>
         Join with a code
       </a>
+    </div>
+    <div class="jb-patch" style="width: calc(100% + 14px); margin-left: -7px; aspect-ratio: 820 / 480; transform: rotate(-1.5deg)"><canvas ref="{{setCanvas}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas></div>
+    <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 14px">
       <div style="margin-top: 8px; transform: rotate(-2deg); background: #FDF9F5; color: #111010; border: 4px solid #111010; border-radius: 18px; box-shadow: 6px 6px 0 #7A3CFF; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
           <span style="font-family: 'Permanent Marker', cursive; font-size: 15px; color: #7A3CFF">now playing</span>
@@ -73,6 +77,28 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
     </div>
   </div>
 
+  <!-- why: the problem every party has, and what JukeBoBs does about it -->
+  <section style="background: #111010; padding: 56px 16px; display: flex; flex-direction: column; gap: 20px; border-bottom: 4px solid #111010">
+    <h2 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 34px; line-height: 1.05">Party music is <span style="color: #FF2E88">broken</span></h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #E6E0D6">Three things go wrong at almost every party, bar and café night. Here's what JukeBoBs does about each one.</p>
+    <div style="background: #FDF9F5; color: #111010; border: 4px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #FF2E88; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+      <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 21px; line-height: 1.1">One phone holds the aux</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.45">Everyone else shouts requests, or gives up.</p>
+      <p style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; border-top: 3px dashed #111010; padding-top: 8px"><b style="color: #2D6A00">Fix:</b> every guest requests from their own phone, and the crowd's votes decide the order.</p>
+    </div>
+    <div style="background: #FDF9F5; color: #111010; border: 4px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #2EE6FF; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+      <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 21px; line-height: 1.1">The DJ drowns in requests</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.45">Notes, DMs, people leaning over the booth.</p>
+      <p style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; border-top: 3px dashed #111010; padding-top: 8px"><b style="color: #2D6A00">Fix:</b> all requests land in one queue, and the host approves them with a tap.</p>
+    </div>
+    <div style="background: #FDF9F5; color: #111010; border: 4px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #FFDE59; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+      <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 21px; line-height: 1.1">The host pays for the night</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.45">Music makes the night, but only the host's wallet feels it.</p>
+      <p style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; border-top: 3px dashed #111010; padding-top: 8px"><b style="color: #2D6A00">Fix:</b> guests bid coins to play their song next. Bids are charged only when the song plays, and the host gets paid.</p>
+    </div>
+    <p style="margin: 0; font-family: 'Permanent Marker', cursive; font-size: 19px; line-height: 1.35; color: #FFDE59">Why? Because the best nights are the ones where everyone hears their song.</p>
+  </section>
+
   <!-- features -->
   <section class="wall-yellow" style="color: #111010; padding: 56px 16px 64px; display: flex; flex-direction: column; gap: 22px; border-bottom: 4px solid #111010">
     <h2 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 38px; line-height: 1">Four ways to turn it up</h2>
@@ -85,7 +111,7 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
         </div>
         <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0">
           <h3 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 24px">Jukebox</h3>
-          <p style="margin: 0; font-size: 15px; line-height: 1.45">Crowd-powered queue with votes, Vibe Auction bids and live reactions.</p>
+          <p style="margin: 0; font-size: 15px; line-height: 1.45">Request songs, vote them up, or bid coins to play yours sooner.</p>
           <span style="font-weight: 700; font-size: 15px">Open the queue →</span>
         </div>
       </a>
@@ -149,6 +175,7 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
     <h2 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 40px; line-height: 1; text-shadow: 4px 4px 0 #111010">The crowd is<br><span style="display: inline-block; margin-top: 8px; background: #FF2E88; color: #111010; padding: 0 14px 4px; border: 4px solid #111010; transform: rotate(2deg); text-shadow: none; box-shadow: 6px 6px 0 #111010">waiting.</span></h2>
     <a href="app.html?go=create" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-height: 56px; background: #FFDE59; color: #111010; text-decoration: none; font-family: 'Bowlby One', sans-serif; font-size: 18px; border: 4px solid #111010; border-radius: 16px; box-shadow: 5px 5px 0 #111010">Host a party</a>
   </section>
+  </main>
 
   <footer style="background: #111010; color: #E6E0D6; padding: 32px 16px 24px; display: flex; flex-direction: column; gap: 16px; font-size: 15px">
     <span style="font-family: 'Bowlby One', sans-serif; font-size: 20px; color: #FFDE59">JUKEBOBs</span>
