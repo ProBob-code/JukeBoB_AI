@@ -18,12 +18,14 @@
 // song's print, unless a JukeBoBs staff member hosted the party.
 //
 // Charging. A bid is charged only for the song it was made on, and only when the room saw
-// that song play: if JukeBoBs knows the song, it must have heard 30 seconds of it; if not
+// that song play: if JukeBoBs knows the song, it must have heard 30 seconds of it, and no other
+// song it knows may line up stronger in that stretch (music from next door: louderSong); if not
 // (yet), the host must have marked it as playing for 30 seconds by the server's clock.
 import { DurableObject } from 'cloudflare:workers';
 import { getParty, getUser, ledgerStmt, now, placeHold, publicParty, releaseHold, chargeHold, staffEmails, trimLedgerStmt, walletOf } from './db.js';
 import { confirmed, fromB64, index, lineUp, match, recognised } from '../frontend/fingerprint.js';
 import { knownId, resolveSong } from './music.js';
+import { bestMatch } from './prints.js';
 
 // a song's last codes may arrive this long after the next song started (FP_GRACE_MS in tests)
 const grace = (env) => Number(env.FP_GRACE_MS || 15000);
@@ -198,7 +200,7 @@ export class PartyRoom extends DurableObject {
     if (prev) prev.end = Date.now();
     let c = null;
     if (play) {
-      c = { play, psid: n && typeof n.sid === 'string' ? n.sid.slice(0, 40) : '', csid: '', at: Date.now(), end: 0, known: false, confirmed: false, other: '', done: false };
+      c = { play, psid: n && typeof n.sid === 'string' ? n.sid.slice(0, 40) : '', csid: '', at: Date.now(), end: 0, known: false, confirmed: false, other: '', louder: '', done: false };
       cl.unshift(c);
     }
     await this.finishOld(p, cl.slice(12));
@@ -235,11 +237,37 @@ export class PartyRoom extends DurableObject {
       else if (recognised(L) && (!other || L.score > other.L.score)) other = { psid: k.psid, L };
     }
     await this.ctx.storage.put('hits:' + c.play, hits);
-    if (c.known && mine && confirmed(mine)) c.confirmed = true;
+    if (c.known && !c.confirmed && !c.louder && mine && confirmed(mine)) {
+      const louder = await this.louderSong(c, mine, t1);
+      if (louder) c.louder = louder;
+      else if (louder === '') c.confirmed = true; // null: the check couldn't run; try again with the next clip
+    }
     if (other && !c.confirmed && (!mine || mine.score * 2 < other.L.score)) c.other = other.psid;
     await this.saveClaims();
     send(ws, { t: 'heard', play: c.play, sid: c.psid, known: c.known, confirmed: c.confirmed,
       match: c.other || (mine && recognised(mine) ? c.psid : ''), score: mine ? mine.score : 0 });
+  }
+
+  /**
+   * Before a known song counts as heard, the last 45 s of the room go through every song JukeBoBs
+   * knows (not just this party's queue): if another one lines up stronger, it is most likely the
+   * one playing (music from next door, or the host marked the wrong song), so the bid isn't charged.
+   * Returns that song's id, '' when the marked song is the strongest, or null if the check failed.
+   */
+  async louderSong(c, mine, t1) {
+    const rows = this.ctx.storage.sql.exec('SELECT codes FROM take WHERE play = ? AND t0 >= ? ORDER BY t0', c.play, t1 - 45).toArray();
+    if (!rows.length) return '';
+    const parts = rows.map((r) => new Uint32Array(r.codes));
+    const codes = new Uint32Array(parts.reduce((n, x) => n + x.length, 0));
+    let o = 0;
+    for (const x of parts) { codes.set(x, o); o += x.length; }
+    try {
+      const w = await bestMatch(this.env, codes, c.csid);
+      return w && w.L.score > mine.score ? w.sid : '';
+    } catch (e) {
+      console.error('party', 'louder-song check failed', c.csid, e && e.stack);
+      return null;
+    }
   }
 
   /** Known songs that could be playing: the one the host marked, and the queue. */
@@ -287,7 +315,7 @@ export class PartyRoom extends DurableObject {
       await this.ctx.storage.delete('hits:' + c.play);
       // only a play nobody doubts teaches the song: not one where JukeBoBs heard another song,
       // nor a known song it didn't hear
-      if (!c.csid || !rows.length || c.other || (c.known && !c.confirmed)) continue;
+      if (!c.csid || !rows.length || c.other || c.louder || (c.known && !c.confirmed)) continue;
       const parts = rows.map((r) => new Uint32Array(r.codes));
       const all32 = new Uint32Array(parts.reduce((n, x) => n + x.length, 0));
       let o = 0;
@@ -306,7 +334,7 @@ export class PartyRoom extends DurableObject {
   async playOk(psid) {
     const c = psid ? (await this.claims()).find((x) => x.psid === psid) : null;
     if (!c) return { ok: false, why: "JukeBoBs didn't see that song play, so the bid wasn't charged." };
-    if (c.other) return { ok: false, why: 'JukeBoBs heard a different song, so the bid wasn\'t charged.' };
+    if (c.other || c.louder) return { ok: false, why: 'JukeBoBs heard a different song, so the bid wasn\'t charged.' };
     if (c.known) return c.confirmed ? { ok: true, how: 'AI heard 30 s' } : { ok: false, why: "JukeBoBs hasn't heard 30 seconds of that song yet, so the bid wasn't charged." };
     const need = Number(this.env.FP_HOST_SECONDS || 28) * 1000;
     return ((c.end || Date.now()) - c.at) >= need ? { ok: true, how: 'host marked it, 30 s' }
