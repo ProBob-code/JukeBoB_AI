@@ -76,6 +76,8 @@ const SCHEMA = [
   // answers to song searches, so the same search doesn't spend YouTube quota again (music.js)
   `CREATE TABLE IF NOT EXISTS search_cache (k TEXT PRIMARY KEY, items TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS search_cache_t ON search_cache (t)`,
+  // how many new searches each person made in each clock hour (music.js searchLimit)
+  `CREATE TABLE IF NOT EXISTS search_use (who TEXT NOT NULL, slot INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (who, slot))`,
   `CREATE TABLE IF NOT EXISTS fp_index (h INTEGER NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS fp_index_h ON fp_index (h)`,
   `CREATE INDEX IF NOT EXISTS fp_index_sid ON fp_index (sid)`,

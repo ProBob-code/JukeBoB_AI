@@ -225,7 +225,13 @@ route('POST', '/api/v1/wallet/refund', async (env, request) => {
 });
 route('POST', '/api/v1/razorpay/webhook', (env, request) => webhook(env, request));
 
-route('GET', '/api/v1/music/search', (env, request, url) => musicSearch(env, url));
+// a new search counts against the signed-in account, or the address when no one is signed in
+// (guests at one party often share Wi-Fi, so accounts are counted apart)
+const searcher = (env, request) => async () => {
+  const u = await userForToken(env.DB, request.headers.get('Authorization')).catch(() => null);
+  return u ? 'u:' + u.id : 'ip:' + clientIp(request);
+};
+route('GET', '/api/v1/music/search', (env, request, url) => musicSearch(env, url, searcher(env, request)));
 
 // JukeBoBs' own song recognition: the phone sends codes from 15-20 s of the room (never audio).
 route('POST', '/api/v1/recognize', async (env, request) => {
