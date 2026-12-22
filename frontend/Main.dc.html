@@ -17,6 +17,25 @@ body{margin:0;background:#111010}
 a{color:#FFDE59}a:hover{color:#FDF9F5}
 .wall-dark{background-color:#141214;background-image:url(/_blob/7529028e3c45507d10d8dec41b43fa1b);background-size:cover;background-position:center}
 .jb-patch{background:url(/_blob/e77aeb3704217276da5f3b3a804391d5) center/100% 100% no-repeat}
+.hs-steps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:14px}
+.hs-steps li{display:flex;align-items:center;gap:10px;background:#FDF9F5;color:#111010;border:3px solid #111010;border-radius:16px;padding:9px 14px 9px 10px;box-shadow:5px 5px 0 var(--c)}
+.hs-steps li:nth-child(1){transform:rotate(-1.5deg)}.hs-steps li:nth-child(2){transform:rotate(1deg)}.hs-steps li:nth-child(3){transform:rotate(-.5deg)}
+.hs-steps b{display:block;font:400 17px/1.15 'Bowlby One',sans-serif}.hs-steps small{display:block;font-size:14px;color:#3A3530;font-weight:500}
+.hs-n{width:32px;height:32px;flex-shrink:0;border-radius:50%;background:var(--c);border:3px solid #111010;display:flex;align-items:center;justify-content:center;font:400 15px 'Bowlby One',sans-serif}
+.hs-feed{width:100%;max-width:320px;box-sizing:border-box;margin-top:22px;transform:rotate(2deg);background:#1C1A1C;color:#FDF9F5;border:3px solid #FDF9F5;border-radius:18px;box-shadow:8px 8px 0 #2EE6FF;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.hs-feed-k{font-family:'Permanent Marker',cursive;font-size:16px;color:#2EE6FF}
+.hs-feed ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.hs-feed li{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.3}
+.hs-feed li i{width:12px;height:12px;flex-shrink:0;border-radius:50%;border:2px solid #FDF9F5}
+.hs-feed li span{flex:1;min-width:0}.hs-feed li em{font-style:normal;font-size:12px;font-weight:700;color:#111010;background:#A3E635;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.hs-wall{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:40px 56px;margin-top:24px}
+.hs-art{position:relative;flex:999 1 600px;min-width:0;max-width:900px}
+.hs-tag{position:absolute;z-index:1;font-family:'Permanent Marker',cursive;font-size:18px;color:#111010;padding:5px 14px;border:3px solid #111010;box-shadow:4px 4px 0 #111010;white-space:nowrap}
+.hs-side{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:18px;background:rgba(17,16,16,.72);border-radius:20px;padding:24px}
+.hs-side h2{margin:0;font:400 clamp(30px,2.7vw,40px)/1.08 'Bowlby One',sans-serif;color:#FDF9F5;text-shadow:4px 4px 0 #111010}
+.hs-side p{margin:0;font-size:18px;line-height:1.5;color:#FDF9F5}
+.hs-stick{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:12px}
+.hs-stick li{font-family:'Permanent Marker',cursive;font-size:19px;color:#111010;padding:6px 14px;border:3px solid #111010;border-radius:10px;box-shadow:4px 4px 0 #111010}
 .wall-yellow{background-color:#FFDE59;background-image:url(/_blob/462d7bb0dd4dc0b58d7f1fa3d0d6f114);background-size:1100px auto;background-repeat:repeat}
 </style>
 </helmet>
@@ -56,7 +75,12 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
             Join with a code
           </a>
         </div>
-        <div class="jb-patch" style="width: calc(100% + 24px); max-width: 700px; margin-left: -12px; aspect-ratio: 820 / 480; transform: rotate(-1.5deg)"><canvas ref="{{setCanvas}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas></div>
+        <!-- how a night goes, in three stickers -->
+        <ol class="hs-steps" aria-label="How it works">
+          <li style="--c: #FFDE59"><span class="hs-n">1</span><span><b>Scan the QR</b><small>No app, no sign-up</small></span></li>
+          <li style="--c: #2EE6FF"><span class="hs-n">2</span><span><b>Request &amp; vote</b><small>The crowd sets the order</small></span></li>
+          <li style="--c: #FF2E88"><span class="hs-n">3</span><span><b>Bid to jump</b><small>Pay only if it plays</small></span></li>
+        </ol>
       </div>
 
       <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0; position: relative">
@@ -75,6 +99,33 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
             </div>
             <span style="font-size: 13px; font-weight: 700">82%</span>
           </div>
+        </div>
+        <div class="hs-feed" aria-label="What a party looks like">
+          <span class="hs-feed-k">live at the party</span>
+          <ul>
+            <li><i style="background: #FF2E88"></i><span><b>Meera</b> voted up <b>Night Market</b></span><em>▲ 12</em></li>
+            <li><i style="background: #FFDE59"></i><span><b>Arjun</b> bid on <b>Quiet Lanes</b></span><em>30 coins</em></li>
+            <li><i style="background: #2EE6FF"></i><span><b>Ravi</b> joined with the QR</span><em>just now</em></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- the wall: the spray-painted piece gets its own row, at full size -->
+      <div class="hs-wall">
+        <div class="hs-art">
+          <div class="jb-patch" style="width: 100%; aspect-ratio: 820 / 480; transform: rotate(-1.5deg)"><canvas ref="{{setCanvas}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas></div>
+          <span class="hs-tag" style="top: -18px; right: 8%; background: #2EE6FF; transform: rotate(4deg)">sprayed live</span>
+          <span class="hs-tag" style="bottom: -16px; left: 6%; background: #FFDE59; transform: rotate(-3deg)">new piece every night</span>
+        </div>
+        <div class="hs-side">
+          <h2>Every party gets its <span style="color: #FFDE59">own wall</span></h2>
+          <p>Stencil by stencil, colour by colour. A JukeBoBs queue works the same way: every guest adds a layer, and the crowd decides what goes on top.</p>
+          <ul class="hs-stick">
+            <li style="background: #FFDE59; transform: rotate(-3deg)">request it</li>
+            <li style="background: #FF2E88; transform: rotate(2deg)">vote it up</li>
+            <li style="background: #2EE6FF; transform: rotate(-1deg)">bid on it</li>
+            <li style="background: #A3E635; transform: rotate(3deg)">hear it play</li>
+          </ul>
         </div>
       </div>
     </div>
@@ -494,26 +545,21 @@ class Component extends DCLogic {
       p.passes.forEach(function (q) {
         if (p.passes.length === 1) { clear(cov); cov.fillStyle = '#fff'; cov.fillRect(0, 0, W, H); }
         else {
+          // the rows of spray add up to one solid band with soft edges: paint that band in one fill
+          // (replaying every particle took 100+ ms for a big stencil)
           clear(cov);
-          var pp = sprayPos(p, q, 0);
-          for (var u = 0; u <= 1.0001; u += 1 / (q.rows * 60)) { var sp = sprayPos(p, q, u); emit(sp.x, sp.y, Math.hypot(sp.x - pp.x, sp.y - pp.y), 0.004, p.sig); pp = sp; }
+          var s = p.s, f = p.sig * 1.8, y0 = s.y + s.h * q.b0, y1 = s.y + s.h * q.b1, e = f / (y1 - y0 + 2 * f);
+          var g = cov.createLinearGradient(0, y0 - f, 0, y1 + f);
+          g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(e, '#fff'); g.addColorStop(1 - e, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+          cov.fillStyle = g; cov.fillRect(s.x - f, y0 - f, s.w + 2 * f, y1 - y0 + 2 * f);
         }
         lp.drawImage(canPaint(q.c), 0, 0, W, H);
       });
       lp.globalCompositeOperation = 'destination-out'; lp.globalAlpha = 0.35; lp.drawImage(grain.canvas, 0, 0, W, H); lp.globalAlpha = 1; lp.globalCompositeOperation = 'source-over';
       wall.drawImage(lp.canvas, 0, 0, W, H); clear(cov); clear(lp);
     }
-    // repaint what was already finished; return where to pick up
-    function resumeAt(t) {
-      if (!(t > 0)) return 0;
-      if (t >= holdAt) { plan.forEach(bakeInstant); return t; }
-      for (var i = 0; i < plan.length; i++) {
-        if (t < plan[i].end) { for (var j = 0; j < i; j++) bakeInstant(plan[j]); return plan[i].start; }
-      }
-      return 0;
-    }
 
-    var start = 0, clock = 0, canPos = { x: W + 120, y: -80 }, lastT = null, fresh = -1, freshAt = 0, lifted = -1;
+    var bakeQ = null, bakeT = 0, start = 0, clock = 0, canPos = { x: W + 120, y: -80 }, lastT = null, fresh = -1, freshAt = 0, lifted = -1;
     function frame(now) {
       if (self._dead) return;
       if (self._off) { self._raf = 0; self._pausedAt = now; return; }
@@ -521,7 +567,19 @@ class Component extends DCLogic {
       if (scene < 0) {
         var sv = readSave(), sn = sv ? sv.scene : 0;
         if (!ready(sn)) { self._raf = requestAnimationFrame(frame); return; }
-        newScene(sn); sceneStart = clock - resumeAt(sv ? sv.t : 0); li = -1; qi = -1; lifted = -1; fresh = -1;
+        // open on a finished piece, never a half-sprayed wall; the next piece is sprayed after it.
+        // the finished piece is painted a few stencils per frame so the page never freezes
+        newScene(sn); li = -1; qi = -1; lifted = -1; fresh = -1;
+        bakeQ = plan.slice(); bakeT = sv && sv.t > holdAt && sv.t < holdAt + T_HOLD - 3 ? sv.t : holdAt;
+      }
+      if (bakeQ) {
+        var tb = performance.now();
+        do { bakeInstant(bakeQ.shift()); } while (bakeQ.length && performance.now() - tb < 8);
+        clear(ctx); clear(stage); stage.drawImage(wall.canvas, 0, 0, W, H);
+        if (patch._ok && patch.naturalWidth) { stage.globalCompositeOperation = 'destination-in'; stage.drawImage(patch, 0, 0, W, H); stage.globalCompositeOperation = 'source-over'; }
+        ctx.drawImage(stage.canvas, 0, 0, W, H);
+        if (bakeQ.length) { self._raf = requestAnimationFrame(frame); return; }
+        bakeQ = null; sceneStart = clock - bakeT;
       }
       var t = clock - sceneStart;
       if (t > sceneLen) {
