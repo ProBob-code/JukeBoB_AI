@@ -6,11 +6,14 @@
 //     --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com \
 //     --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var ADMIN_EMAILS:staff@gmail.test \
 //     --var YOUTUBE_API_KEY:test --var YOUTUBE_API_BASE:http://127.0.0.1:8798/youtube/v3 \
-//     --var FP_HOST_SECONDS:1 --var FP_GRACE_MS:300
+//     --var FP_HOST_SECONDS:1 --var FP_GRACE_MS:300 \
+//     --var RAZORPAY_API_BASE:http://127.0.0.1:8798/razorpay --var RAZORPAY_TEST_KEY_ID:rzp_test_jb \
+//     --var RAZORPAY_TEST_KEY_SECRET:test-secret --var RAZORPAY_TEST_WEBHOOK_SECRET:hook-secret
 //   node --test --test-concurrency=1 worker/test/api.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import * as FP from '../../frontend/fingerprint.js';
 import { room, slice, song } from './synth.mjs';
 
@@ -29,6 +32,39 @@ const VIDEOS = {
 };
 const video = (id) => ({ id, snippet: { title: VIDEOS[id].title, channelTitle: VIDEOS[id].channelTitle, thumbnails: {} }, contentDetails: { duration: VIDEOS[id].duration }, status: { embeddable: true } });
 
+// fake Razorpay: orders, payments the test makes up, capture and refunds
+const RZ = { orders: {}, payments: {}, refunds: {}, n: 0, refundFails: false };
+const KEY_SECRET = 'test-secret', HOOK_SECRET = 'hook-secret';
+const hmac = (secret, msg) => crypto.createHmac('sha256', secret).update(msg).digest('hex');
+function fakeRazorpay(req, res, path) {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', () => {
+    const b = raw ? JSON.parse(raw) : {}, send = (code, j) => { res.statusCode = code; res.end(JSON.stringify(j)); };
+    if (req.headers.authorization !== 'Basic ' + Buffer.from('rzp_test_jb:' + KEY_SECRET).toString('base64')) return send(401, { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } });
+    let m;
+    if (path === '/orders' && req.method === 'POST') { const id = 'order_' + ++RZ.n; RZ.orders[id] = { id, amount: b.amount, currency: b.currency, notes: b.notes, status: 'created' }; return send(200, RZ.orders[id]); }
+    if ((m = /^\/payments\/([\w]+)$/.exec(path)) && req.method === 'GET') return RZ.payments[m[1]] ? send(200, RZ.payments[m[1]]) : send(400, { error: { description: 'The id provided does not exist' } });
+    if ((m = /^\/payments\/([\w]+)\/capture$/.exec(path))) { const p = RZ.payments[m[1]]; p.status = 'captured'; return send(200, p); }
+    if ((m = /^\/payments\/([\w]+)\/refund$/.exec(path))) {
+      if (RZ.refundFails) return send(400, { error: { description: 'The refund could not be processed' } });
+      const id = 'rfnd_' + ++RZ.n; RZ.refunds[id] = { id, payment_id: m[1], amount: b.amount, speed: b.speed, receipt: b.receipt, status: 'pending' }; return send(200, RZ.refunds[id]);
+    }
+    send(404, { error: { description: 'no such route' } });
+  });
+}
+/** What the checkout hands the phone after someone pays an order. */
+function pays(orderId, { status = 'captured', amount, method = 'upi' } = {}) {
+  const id = 'pay_' + ++RZ.n;
+  RZ.payments[id] = { id, order_id: orderId, amount: amount || RZ.orders[orderId].amount, currency: 'INR', status, method };
+  return { razorpay_order_id: orderId, razorpay_payment_id: id, razorpay_signature: hmac(KEY_SECRET, orderId + '|' + id) };
+}
+async function hook(event, payload, secret = HOOK_SECRET) {
+  const raw = JSON.stringify({ event, payload });
+  const r = await fetch(BASE + '/api/v1/razorpay/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': hmac(secret, raw) }, body: raw });
+  return r.status;
+}
+
 // fake Google tokeninfo: credential "who" -> sub g-who, email who@gmail.test
 before(async () => {
   google = http.createServer((req, res) => {
@@ -44,6 +80,7 @@ before(async () => {
       setTimeout(() => res.end(JSON.stringify({ items: ['AAAAAAAAAAA', 'CCCCCCCCCCC'].map((id) => ({ id: { videoId: id } })) })), 250);
       return;
     }
+    if (u.pathname.startsWith('/razorpay/')) { fakeRazorpay(req, res, u.pathname.slice(9)); return; }
     const cred = u.searchParams.get('id_token') || '';
     if (cred === 'bad') { res.statusCode = 400; res.end('{"error":"invalid_token"}'); return; }
     res.end(JSON.stringify({ aud: CLIENT, iss: 'https://accounts.google.com', sub: 'g-' + cred, email: cred + '@gmail.test', email_verified: 'true', given_name: cred, picture: '' }));
@@ -125,19 +162,18 @@ test('connect Google later, then sign in with it', async () => {
   assert.ok(fresh.new); assert.equal(fresh.user.wallet.free, 500); assert.ok(!fresh.user.pass);
 });
 
-test('profile, search through YouTube, no top-up, admin is staff only', async () => {
+test('profile, search through YouTube, admin is staff only', async () => {
   const t = (await pass('Kim')).token;
   const u = (await call('PATCH', '/api/v1/me', { token: t, body: { name: 'Kimmy', color: '#A3E635', city: 'Mumbai', tastes: ['Pop', 'EDM'], setup: true, color2: 'x' } })).j.user;
   assert.equal(u.name, 'Kimmy'); assert.equal(u.color, '#A3E635'); assert.equal(u.city, 'Mumbai'); assert.deepEqual(u.tastes, ['Pop', 'EDM']); assert.ok(u.setup);
   assert.equal((await call('PATCH', '/api/v1/me', { token: t, body: { color: 'red' } })).j.user.color, '#A3E635');
   const cfg = (await call('GET', '/api/v1/config')).j;
-  assert.equal(cfg.youtube, true); assert.equal(cfg.spotify, false); assert.equal(cfg.recognition, 'jukebob'); assert.equal(cfg.payments, false);
+  assert.equal(cfg.youtube, true); assert.equal(cfg.spotify, false); assert.equal(cfg.recognition, 'jukebob'); assert.equal(cfg.payments, true); assert.equal(cfg.payments_mode, 'test');
   const found = (await call('GET', '/api/v1/music/search?q=sunset')).j;
   assert.equal(found.source, 'youtube');
   assert.deepEqual(found.items.map((i) => [i.id, i.a, i.d]), [['yt:AAAAAAAAAAA', 'Nova Lights', 70], ['yt:CCCCCCCCCCC', 'Fan Uploads', 301]]);
   assert.equal((await call('GET', '/api/v1/music/search?q=x&source=spotify')).status, 503);
   assert.deepEqual((await call('GET', '/api/v1/music/search?q=')).j, { items: [], source: null });
-  assert.equal((await call('POST', '/api/v1/wallet/topup', { token: t })).status, 501);
   assert.equal((await call('GET', '/api/v1/admin/overview', { token: t })).status, 403);
   const staff = (await call('POST', '/api/v1/auth/google', { body: { credential: 'staff' } })).j.token;
   const ov = await call('GET', '/api/v1/admin/overview', { token: staff });
@@ -569,6 +605,101 @@ test('a party the JukeBoBs team hosts teaches a song on its own; an admin can re
   assert.equal((await call('DELETE', '/api/v1/admin/songs/' + sid + '/print?reason=test', { token: admin })).status, 200);
   assert.equal((await call('POST', '/api/v1/recognize', { token: admin, body: { h: FP.toB64(FP.codes(slice(room(y, 68, { snrDb: 3 }), 20, 38))) } })).j.match, null);
   assert.equal((await call('GET', '/api/v1/admin/songs/' + sid, { token: admin })).j.song.known, false);
+});
+
+// ---------------------------------------------------------------- buying coins (Razorpay)
+test('coins are bought at the server\'s price and added once, only for a checked payment', async () => {
+  const t = (await pass('Buyer')).token;
+  assert.equal((await call('POST', '/api/v1/wallet/order', { token: t, body: { coins: 7 } })).status, 422);
+  assert.equal((await call('POST', '/api/v1/wallet/order', { body: { coins: 250 } })).status, 401);
+  const o = (await call('POST', '/api/v1/wallet/order', { token: t, body: { coins: 250, method: 'upi' } })).j;
+  assert.equal(o.amount, 25000); assert.equal(o.key, 'rzp_test_jb'); assert.equal(o.mode, 'test'); assert.equal(o.prefill.method, 'upi');
+  assert.equal(RZ.orders[o.order_id].amount, 25000);
+
+  // a made-up signature, or a payment for a different amount, adds nothing
+  const p = pays(o.order_id);
+  assert.equal((await call('POST', '/api/v1/wallet/verify', { token: t, body: { ...p, razorpay_signature: 'f'.repeat(64) } })).status, 400);
+  const cheap = pays(o.order_id, { amount: 100 });
+  assert.equal((await call('POST', '/api/v1/wallet/verify', { token: t, body: cheap })).status, 400);
+  // someone else can't claim it
+  const other = (await pass('Thief')).token;
+  assert.equal((await call('POST', '/api/v1/wallet/verify', { token: other, body: p })).status, 404);
+  assert.equal((await me(t)).wallet.paid, 0);
+
+  const ok = await call('POST', '/api/v1/wallet/verify', { token: t, body: p });
+  assert.equal(ok.status, 200, JSON.stringify(ok.j));
+  assert.deepEqual(ok.j.user.wallet, { free: 500, paid: 250, hold: 0 });
+  assert.match(ok.j.user.ledger[0].text, /^Bought 250 coins · UPI \(test\)$/);
+  // again, and the webhook for the same payment: still 250
+  assert.equal((await call('POST', '/api/v1/wallet/verify', { token: t, body: p })).j.already, true);
+  assert.equal(await hook('payment.captured', { payment: { entity: RZ.payments[p.razorpay_payment_id] } }), 200);
+  assert.equal((await me(t)).wallet.paid, 250);
+  assert.equal(await hook('payment.captured', { payment: { entity: RZ.payments[p.razorpay_payment_id] } }, 'wrong'), 400);
+
+  // a payment that is only authorised gets captured first
+  const o2 = (await call('POST', '/api/v1/wallet/order', { token: t, body: { coins: 100 } })).j;
+  assert.equal((await call('POST', '/api/v1/wallet/verify', { token: t, body: pays(o2.order_id, { status: 'authorized', method: 'card' }) })).status, 200);
+  assert.equal((await me(t)).wallet.paid, 350);
+
+  // the phone closed before it could say: the signed webhook adds the coins
+  const o3 = (await call('POST', '/api/v1/wallet/order', { token: t, body: { coins: 500 } })).j;
+  const p3 = pays(o3.order_id);
+  assert.equal(await hook('payment.failed', { payment: { entity: { ...RZ.payments[p3.razorpay_payment_id], status: 'failed' } } }), 200);
+  assert.equal(await hook('order.paid', { payment: { entity: RZ.payments[p3.razorpay_payment_id] } }), 200);
+  assert.equal((await me(t)).wallet.paid, 850);
+  const info = (await call('GET', '/api/v1/wallet/pay', { token: t })).j;
+  assert.equal(info.on, true); assert.deepEqual(info.packs, [100, 250, 500]); assert.equal(info.refundable, 850);
+});
+
+test('unused paid coins go back to the account; coins in a bid stay; a failed refund gives them back', async () => {
+  const ht = (await pass('RHost')).token, gt = (await pass('RGuest')).token;
+  const o = (await call('POST', '/api/v1/wallet/order', { token: gt, body: { coins: 250 } })).j;
+  await call('POST', '/api/v1/wallet/verify', { token: gt, body: pays(o.order_id) });
+  const code = await newParty(ht, 'Refunds');
+  const host = socket(code, ht); await host.next();
+  const guest = socket(code, gt); await guest.next(); await host.next();
+  // 600 in a bid: 500 free and 100 paid, so 150 paid coins are free to go back
+  guest.put({ t: 'act', name: 'bid', a: { sid: 'yt:abc', amt: 600, round: 1 } });
+  assert.deepEqual(await guest.next(), { t: 'wallet', wallet: { free: 500, paid: 250, hold: 600 } });
+  assert.equal((await call('GET', '/api/v1/wallet/pay', { token: gt })).j.refundable, 150);
+  assert.equal((await call('POST', '/api/v1/wallet/refund', { token: gt, body: { coins: 200 } })).status, 422);
+  assert.equal((await call('POST', '/api/v1/wallet/refund', { token: gt, body: { coins: 5 } })).status, 422);
+
+  // the gateway refuses: nothing changes
+  RZ.refundFails = true;
+  assert.equal((await call('POST', '/api/v1/wallet/refund', { token: gt, body: { coins: 150 } })).status, 502);
+  RZ.refundFails = false;
+  let u = await me(gt);
+  assert.equal(u.wallet.paid, 250); assert.match(u.ledger[0].text, /coins back$/);
+
+  const r = await call('POST', '/api/v1/wallet/refund', { token: gt, body: { coins: 150 } });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  assert.equal(r.j.coins, 150); assert.equal(r.j.days, 3); assert.equal(r.j.user.wallet.paid, 100);
+  const rf = Object.values(RZ.refunds).find((x) => x.payment_id === RZ.payments[Object.keys(RZ.payments).find((k) => RZ.payments[k].order_id === o.order_id)].id);
+  assert.equal(rf.amount, 15000); assert.equal(rf.speed, 'optimum');
+  let info = (await call('GET', '/api/v1/wallet/pay', { token: gt })).j;
+  assert.equal(info.refundable, 0); assert.equal(info.refund_pending, 150);
+
+  // the bank refund fails later: the coins come back, once
+  assert.equal(await hook('refund.failed', { refund: { entity: { ...rf, status: 'failed' } } }), 200);
+  assert.equal(await hook('refund.failed', { refund: { entity: { ...rf, status: 'failed' } } }), 200);
+  u = await me(gt);
+  assert.equal(u.wallet.paid, 250);
+  info = (await call('GET', '/api/v1/wallet/pay', { token: gt })).j;
+  assert.equal(info.refund_pending, 0); assert.equal(info.refundable, 150);
+
+  // switching to live is refused while paid coins sit in a bid, then clears every test coin
+  const staff = (await call('POST', '/api/v1/auth/google', { body: { credential: 'staff' } })).j.token;
+  assert.equal((await call('POST', '/api/v1/admin/payments/clear-test', { token: gt })).status, 403);
+  assert.equal((await call('POST', '/api/v1/admin/payments/clear-test', { token: staff })).status, 409);
+  assert.equal((await call('POST', '/api/v1/parties/' + code + '/end', { token: ht })).status, 200);
+  host.close(); guest.close();
+  const cl = await call('POST', '/api/v1/admin/payments/clear-test', { token: staff });
+  assert.equal(cl.status, 200, JSON.stringify(cl.j));
+  u = await me(gt);
+  assert.deepEqual(u.wallet, { free: 500, paid: 0, hold: 0 }); assert.match(u.ledger[0].text, /^Test coins cleared/);
+  const ov = (await call('GET', '/api/v1/admin/payments', { token: staff })).j;
+  assert.equal(ov.mode, 'test'); assert.ok(ov.payments.some((x) => x.status === 'paid'));
 });
 
 test('the website is still served', async () => {

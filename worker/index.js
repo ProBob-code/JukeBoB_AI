@@ -16,6 +16,7 @@ import { ApiError, musicSearch, searchOn } from './music.js';
 import { nameThatSong } from './prints.js';
 import { clearPrint, corpusSongs, isStaff, mySongs, overview, registerSong, review, songPrint, submissions } from './corpus.js';
 import { fromB64 } from '../frontend/fingerprint.js';
+import { clearTest, createOrder, payInfo, paymentsOn, payMode, paymentsOverview, requestRefund, verifyPayment, webhook } from './payments.js';
 
 export { PartyRoom } from './party.js';
 export { SongPrint } from './prints.js';
@@ -122,7 +123,7 @@ route('GET', '/api/v1/config', (env) => {
   const s = searchOn(env);
   return {
     google_client_id: String(env.GOOGLE_CLIENT_ID || '').trim(), youtube: s.youtube, spotify: s.spotify,
-    recognition: 'jukebob', payments: false, public_url: String(env.PUBLIC_BASE_URL || '').trim(),
+    recognition: 'jukebob', payments: paymentsOn(env), payments_mode: payMode(env), public_url: String(env.PUBLIC_BASE_URL || '').trim(),
   };
 });
 
@@ -209,11 +210,20 @@ route('PATCH', '/api/v1/me', async (env, request) => {
   return { user: await publicUser(env.DB, env, await getUser(env.DB, u.id)) };
 });
 
-route('POST', '/api/v1/wallet/topup', async (env, request) => {
-  await needUser(env, request);
-  // Paid coins are real money: they are only ever added by a verified payment-gateway webhook.
-  throw new ApiError(501, 'Buying coins opens once payments are set up.');
+// Buying coins and sending unused paid coins back (payments.js, docs/PAYMENTS.md)
+route('GET', '/api/v1/wallet/pay', async (env, request) => payInfo(env, await needUser(env, request)));
+route('POST', '/api/v1/wallet/order', async (env, request) => createOrder(env, await needUser(env, request), await body(request)));
+route('POST', '/api/v1/wallet/verify', async (env, request) => {
+  const u = await needUser(env, request);
+  const r = await verifyPayment(env, u, await body(request));
+  return { ...r, user: await publicUser(env.DB, env, await getUser(env.DB, u.id)) };
 });
+route('POST', '/api/v1/wallet/refund', async (env, request) => {
+  const u = await needUser(env, request);
+  const r = await requestRefund(env, u, await body(request));
+  return { ...r, user: await publicUser(env.DB, env, await getUser(env.DB, u.id)) };
+});
+route('POST', '/api/v1/razorpay/webhook', (env, request) => webhook(env, request));
 
 route('GET', '/api/v1/music/search', (env, request, url) => musicSearch(env, url));
 
@@ -287,6 +297,8 @@ route('DELETE', '/api/v1/admin/songs/' + SID + '/print', async (env, request, ur
   return clearPrint(env, u, m[1], str(url.searchParams.get('reason')).slice(0, 300));
 });
 
+route('GET', '/api/v1/admin/payments', async (env, request) => { await needStaff(env, request); return paymentsOverview(env); });
+route('POST', '/api/v1/admin/payments/clear-test', async (env, request) => { await needStaff(env, request); return clearTest(env); });
 route('GET', '/api/v1/admin/overview', async (env, request) => {
   await needStaff(env, request);
   const db = env.DB;

@@ -109,6 +109,7 @@ Everything runs without keys. Each key switches on one feature. On Cloudflare, a
 | Spotify search | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | YouTube only |
 | Admin portal | `ADMIN_EMAILS` | No one sees the admin menu |
 | Join links and QR codes | `PUBLIC_BASE_URL` | Uses the address in the browser |
+| Buying coins (Razorpay) | `RAZORPAY_MODE` (`test` or `live`), and for that mode `RAZORPAY_TEST_KEY_ID`, `RAZORPAY_TEST_KEY_SECRET`, `RAZORPAY_TEST_WEBHOOK_SECRET` (or the `RAZORPAY_LIVE_` ones). Setup and the switch to live: [docs/PAYMENTS.md](docs/PAYMENTS.md) | The wallet says buying coins opens soon |
 
 Payments, payouts and ticket booking stay off until a payment gateway is connected.
 
@@ -151,7 +152,7 @@ sessions, the limits and how it scales, is [docs/CORPUS.md](docs/CORPUS.md). The
 The API tests run against a local Worker with an empty database (see the top of the file for the exact command):
 
 ```bash
-npx wrangler dev --port 8787 --local --persist-to .wrangler/test-state --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var YOUTUBE_API_KEY:test --var YOUTUBE_API_BASE:http://127.0.0.1:8798/youtube/v3 --var FP_HOST_SECONDS:1 --var FP_GRACE_MS:300 --var ADMIN_EMAILS:staff@gmail.test
+npx wrangler dev --port 8787 --local --persist-to .wrangler/test-state --var GOOGLE_CLIENT_ID:test-client.apps.googleusercontent.com --var GOOGLE_TOKENINFO_URL:http://127.0.0.1:8798/tokeninfo --var YOUTUBE_API_KEY:test --var YOUTUBE_API_BASE:http://127.0.0.1:8798/youtube/v3 --var FP_HOST_SECONDS:1 --var FP_GRACE_MS:300 --var ADMIN_EMAILS:staff@gmail.test --var RAZORPAY_API_BASE:http://127.0.0.1:8798/razorpay --var RAZORPAY_TEST_KEY_ID:rzp_test_jb --var RAZORPAY_TEST_KEY_SECRET:test-secret --var RAZORPAY_TEST_WEBHOOK_SECRET:hook-secret
 node --test --test-concurrency=1 worker/test/api.test.mjs
 ```
 
