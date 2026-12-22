@@ -66,3 +66,7 @@
 /_blob/7529028e3c45507d10d8dec41b43fa1b
   Content-Type: image/webp
   Cache-Control: public, max-age=31536000, immutable
+
+/_blob/d5375305ae1bd0ccddc0a44453b550e9
+  Content-Type: image/webp
+  Cache-Control: public, max-age=31536000, immutable
