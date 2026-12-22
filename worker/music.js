@@ -1,7 +1,8 @@
 // Song search and JukeBoBs' own song catalogue.
 //
 // Search uses the official YouTube Data API (free; a daily quota) and, if its keys are set,
-// the Spotify Web API. Every song a party can play is a row in `songs`, keyed by its YouTube
+// the Spotify Web API; answers are kept (cachedSearch), so a repeated search costs no quota.
+// Every song a party can play is a row in `songs`, keyed by its YouTube
 // video (yt:VIDEO_ID). JukeBoBs fills that row itself from YouTube (and Spotify), never from
 // what a host's device says, so the link and length used to check a play are JukeBoBs' own.
 //
@@ -125,6 +126,53 @@ export { artistOf, cleanTitle };
 
 export const searchOn = (env) => ({ youtube: !!env1(env, 'YOUTUBE_API_KEY'), spotify: !!(env1(env, 'SPOTIFY_CLIENT_ID') && env1(env, 'SPOTIFY_CLIENT_SECRET')) });
 
+// ---------------------------------------------------------------- search answers, kept
+// One YouTube search costs 100 of the API's 10,000 units a day, so a search JukeBoBs has
+// answered before is answered from its own copy: this Worker's memory first, then D1, which
+// every data centre shares. An answer is fresh for a day; if YouTube or Spotify fails (quota
+// spent, an outage), an answer up to a week old is served instead of an error. The same
+// search arriving many times at once (a whole party typing the song on screen) goes out once.
+const FRESH_S = 24 * 3600, STALE_S = 7 * 24 * 3600, MEM_MAX = 500;
+const kept = new Map(), flying = new Map();
+const nowS = () => Math.floor(Date.now() / 1000);
+/** Searches that differ only in case, accents' encoding or spacing share one answer. */
+export const searchKey = (src, region, n, q) => [src, region, n, String(q).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()].join('|');
+function keep(k, e) { kept.delete(k); kept.set(k, e); if (kept.size > MEM_MAX) kept.delete(kept.keys().next().value); }
+
+async function cachedSearch(env, src, q, n) {
+  const k = searchKey(src, src === 'spotify' ? env1(env, 'SPOTIFY_MARKET', 'IN') : env1(env, 'YOUTUBE_REGION', 'IN'), n, q);
+  let e = kept.get(k);
+  if (e && nowS() - e.t < FRESH_S) return { items: e.items, source: src, cached: true };
+  if (flying.has(k)) return flying.get(k);
+  const job = (async () => {
+    const db = env.DB;
+    if (!e) {
+      try {
+        const row = await db.prepare('SELECT items, t FROM search_cache WHERE k = ?').bind(k).first();
+        if (row) { e = { items: JSON.parse(row.items), t: row.t }; keep(k, e); }
+      } catch (err) { /* no copy: ask the service */ }
+    }
+    if (e && nowS() - e.t < FRESH_S) return { items: e.items, source: src, cached: true };
+    let items;
+    try {
+      items = src === 'spotify' ? await spSearch(env, q, n) : await ytSearch(env, q, n);
+    } catch (err) {
+      if (e && nowS() - e.t < STALE_S) return { items: e.items, source: src, cached: true, stale: true };
+      throw err;
+    }
+    if (src === 'youtube') await saveSongs(db, items.map((i) => ({ id: i.id, title: cleanTitle(i.t, i.a), artist: i.a, dur: i.d, yt: i.url, thumb: i.thumb })));
+    const t = nowS();
+    keep(k, { items, t });
+    try {
+      await db.prepare('INSERT OR REPLACE INTO search_cache (k, items, t) VALUES (?, ?, ?)').bind(k, JSON.stringify(items), t).run();
+      if (Math.random() < 0.02) await db.prepare('DELETE FROM search_cache WHERE t < ?').bind(t - STALE_S).run();
+    } catch (err) { /* the answer still goes back; it just isn't kept in D1 */ }
+    return { items, source: src };
+  })();
+  flying.set(k, job);
+  try { return await job; } finally { flying.delete(k); }
+}
+
 export async function musicSearch(env, url) {
   const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const source = url.searchParams.get('source') || 'auto';
@@ -135,9 +183,7 @@ export async function musicSearch(env, url) {
   if (source === 'youtube' && !on.youtube) throw new ApiError(503, 'YouTube Music search is not set up yet.');
   if (!on.youtube && !on.spotify) throw new ApiError(503, 'Song search is not set up yet.');
   const src = source === 'spotify' || (source === 'auto' && !on.youtube) ? 'spotify' : 'youtube';
-  const items = src === 'spotify' ? await spSearch(env, q, n) : await ytSearch(env, q, n);
-  if (src === 'youtube') await saveSongs(env.DB, items.map((i) => ({ id: i.id, title: cleanTitle(i.t, i.a), artist: i.a, dur: i.d, yt: i.url, thumb: i.thumb })));
-  return { items, source: src };
+  return cachedSearch(env, src, q, n);
 }
 
 // ---------------------------------------------------------------- finding the right upload

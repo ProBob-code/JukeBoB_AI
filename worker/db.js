@@ -73,6 +73,9 @@ const SCHEMA = [
     coins INTEGER NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, rzp_id TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS refunds_uid ON refunds (uid, status)`,
   `CREATE INDEX IF NOT EXISTS refunds_rzp ON refunds (rzp_id)`,
+  // answers to song searches, so the same search doesn't spend YouTube quota again (music.js)
+  `CREATE TABLE IF NOT EXISTS search_cache (k TEXT PRIMARY KEY, items TEXT NOT NULL, t INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS search_cache_t ON search_cache (t)`,
   `CREATE TABLE IF NOT EXISTS fp_index (h INTEGER NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS fp_index_h ON fp_index (h)`,
   `CREATE INDEX IF NOT EXISTS fp_index_sid ON fp_index (sid)`,
