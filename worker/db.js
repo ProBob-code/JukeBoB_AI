@@ -62,6 +62,9 @@ const SCHEMA = [
   // every admin decision, and every print approved automatically
   `CREATE TABLE IF NOT EXISTS corpus_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, uid TEXT NOT NULL, action TEXT NOT NULL, sid TEXT NOT NULL DEFAULT '', sub INTEGER, note TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS song_alias (alias TEXT PRIMARY KEY, id TEXT NOT NULL)`,
+  // answers to song searches, so the same search doesn't spend YouTube quota again (music.js)
+  `CREATE TABLE IF NOT EXISTS search_cache (k TEXT PRIMARY KEY, items TEXT NOT NULL, t INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS search_cache_t ON search_cache (t)`,
   `CREATE TABLE IF NOT EXISTS fp_index (h INTEGER NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS fp_index_h ON fp_index (h)`,
   `CREATE INDEX IF NOT EXISTS fp_index_sid ON fp_index (sid)`,
