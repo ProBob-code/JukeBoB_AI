@@ -1,7 +1,8 @@
 // Song search and JukeBoBs' own song catalogue.
 //
 // Search uses the official YouTube Data API (free; a daily quota) and, if its keys are set,
-// the Spotify Web API; answers are kept (cachedSearch), so a repeated search costs no quota.
+// the Spotify Web API; answers are kept (cachedSearch), so a repeated search costs no quota,
+// and each person has a cap on new searches (searchLimit), so no one can use up the quota.
 // Every song a party can play is a row in `songs`, keyed by its YouTube
 // video (yt:VIDEO_ID). JukeBoBs fills that row itself from YouTube (and Spotify), never from
 // what a host's device says, so the link and length used to check a play are JukeBoBs' own.
@@ -139,12 +140,48 @@ const nowS = () => Math.floor(Date.now() / 1000);
 export const searchKey = (src, region, n, q) => [src, region, n, String(q).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()].join('|');
 function keep(k, e) { kept.delete(k); kept.set(k, e); if (kept.size > MEM_MAX) kept.delete(kept.keys().next().value); }
 
-async function cachedSearch(env, src, q, n) {
+// New searches (ones no saved answer covers) per person: per clock hour and per 24 hours.
+// SEARCH_PER_HOUR and SEARCH_PER_DAY change them; a 40-song set list fits in one hour.
+const perHour = (env) => Math.max(1, parseInt(env1(env, 'SEARCH_PER_HOUR', '60'), 10) || 60);
+const perDay = (env) => Math.max(1, parseInt(env1(env, 'SEARCH_PER_DAY', '200'), 10) || 200);
+const limited = (detail) => Object.assign(new ApiError(429, detail), { limited: true });
+
+/** Counts one new search for `who`, or refuses it when their hour or day is used up. */
+export async function searchLimit(env, who) {
+  const db = env.DB, t = nowS(), h = Math.floor(t / 3600);
+  let rows;
+  try { rows = (await db.prepare('SELECT slot, n FROM search_use WHERE who = ? AND slot > ?').bind(who, h - 24).all()).results || []; } catch (err) { return; }
+  const earlier = rows.filter((r) => r.slot < h).reduce((a, r) => a + r.n, 0);
+  const room = Math.min(perHour(env), perDay(env) - earlier);
+  // one statement: the count only goes up while there is room, so a burst can't pass the cap
+  let ok = null;
+  if (room > 0) {
+    try {
+      ok = await db.prepare('INSERT INTO search_use (who, slot, n) VALUES (?, ?, 1) ON CONFLICT (who, slot) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n').bind(who, h, room).first();
+      if (Math.random() < 0.02) await db.prepare('DELETE FROM search_use WHERE slot <= ?').bind(h - 24).run();
+    } catch (err) { return; } // a counting fault never stops search
+  }
+  if (ok) return;
+  // when room opens again: the next hour, and (when the day is used up) the oldest hour leaving the 24
+  const cur = rows.filter((r) => r.slot === h).reduce((a, r) => a + r.n, 0);
+  const used = rows.filter((r) => r.n > 0).map((r) => r.slot);
+  let at = (h + 1) * 3600;
+  if (earlier + cur >= perDay(env) && used.length) at = Math.max(cur >= perHour(env) ? at : 0, (Math.min(...used) + 24) * 3600);
+  const mins = Math.max(1, Math.ceil((at - t) / 60));
+  const wait = mins < 90 ? mins + (mins === 1 ? ' minute' : ' minutes') : Math.round(mins / 60) + ' hours';
+  throw limited("You've searched for a lot of new songs. Try again in " + wait + '. Songs people have searched for before still come up.');
+}
+
+async function cachedSearch(env, src, q, n, who) {
   const k = searchKey(src, src === 'spotify' ? env1(env, 'SPOTIFY_MARKET', 'IN') : env1(env, 'YOUTUBE_REGION', 'IN'), n, q);
   let e = kept.get(k);
   if (e && nowS() - e.t < FRESH_S) return { items: e.items, source: src, cached: true };
-  if (flying.has(k)) return flying.get(k);
+  // joining someone else's search is free; if theirs was refused at their cap, try on our own
+  if (flying.has(k)) return flying.get(k).catch((err) => { if (err.limited && who) return cachedSearch(env, src, q, n, who); throw err; });
   const job = (async () => {
+    try { return await fresh(); } finally { if (flying.get(k) === job) flying.delete(k); }
+  })();
+  async function fresh() {
     const db = env.DB;
     if (!e) {
       try {
@@ -153,6 +190,13 @@ async function cachedSearch(env, src, q, n) {
       } catch (err) { /* no copy: ask the service */ }
     }
     if (e && nowS() - e.t < FRESH_S) return { items: e.items, source: src, cached: true };
+    // at their cap, a kept answer that is a few days old beats no answer
+    if (who) {
+      try { await searchLimit(env, await who()); } catch (err) {
+        if (err.limited && e && nowS() - e.t < STALE_S) return { items: e.items, source: src, cached: true, stale: true };
+        throw err;
+      }
+    }
     let items;
     try {
       items = src === 'spotify' ? await spSearch(env, q, n) : await ytSearch(env, q, n);
@@ -168,12 +212,13 @@ async function cachedSearch(env, src, q, n) {
       if (Math.random() < 0.02) await db.prepare('DELETE FROM search_cache WHERE t < ?').bind(t - STALE_S).run();
     } catch (err) { /* the answer still goes back; it just isn't kept in D1 */ }
     return { items, source: src };
-  })();
+  }
   flying.set(k, job);
-  try { return await job; } finally { flying.delete(k); }
+  return job;
 }
 
-export async function musicSearch(env, url) {
+/** `who` (optional) names the person asking, e.g. 'u:<id>' or 'ip:<address>'; only new searches count. */
+export async function musicSearch(env, url, who) {
   const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const source = url.searchParams.get('source') || 'auto';
   const n = Math.min(15, Math.max(1, parseInt(url.searchParams.get('n') || '8', 10) || 8));
@@ -183,7 +228,7 @@ export async function musicSearch(env, url) {
   if (source === 'youtube' && !on.youtube) throw new ApiError(503, 'YouTube Music search is not set up yet.');
   if (!on.youtube && !on.spotify) throw new ApiError(503, 'Song search is not set up yet.');
   const src = source === 'spotify' || (source === 'auto' && !on.youtube) ? 'spotify' : 'youtube';
-  return cachedSearch(env, src, q, n);
+  return cachedSearch(env, src, q, n, who);
 }
 
 // ---------------------------------------------------------------- finding the right upload

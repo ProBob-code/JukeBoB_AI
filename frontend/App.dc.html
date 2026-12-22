@@ -1021,7 +1021,7 @@ class Component extends DCLogic {
         var sids = [], i = 0;
         var next = function () {
           if (i >= lines.length) { if (sids.length) self.act('uploadList', { file: f.name, sids: sids, songs: sids.map(function (id) { return self._seen[id]; }) }); self.toast(sids.length + ' of ' + lines.length + ' songs found'); return; }
-          self.api('/api/v1/music/search?n=1&q=' + encodeURIComponent(lines[i++])).then(function (j) { var it = j.items[0]; if (it && sids.indexOf(it.id) < 0) { self._seen[it.id] = it; sids.push(it.id); } next(); }).catch(function (e) { if (e.status === 503) { self.toast(e.message); return; } next(); });
+          self.api('/api/v1/music/search?n=1&q=' + encodeURIComponent(lines[i++])).then(function (j) { var it = j.items[0]; if (it && sids.indexOf(it.id) < 0) { self._seen[it.id] = it; sids.push(it.id); } next(); }).catch(function (e) { if (e.status === 503) { self.toast(e.message); return; } if (e.status === 429) { i = lines.length; if (sids.length) self.act('uploadList', { file: f.name, sids: sids, songs: sids.map(function (id) { return self._seen[id]; }) }); self.toast(sids.length + ' of ' + lines.length + ' songs found. ' + e.message); return; } next(); });
         };
         next();
       });

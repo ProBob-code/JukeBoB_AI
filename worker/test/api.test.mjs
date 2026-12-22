@@ -164,6 +164,28 @@ test('a search asked before costs no YouTube quota: same words, any case or spac
   assert.equal(ytSearches, before + 3);
 });
 
+test('each person has 60 new searches an hour, even all at once; searches asked before stay free', async () => {
+  const t = (await pass('Lim')).token, tag = uniq(), before = ytSearches;
+  const ask = (q, token) => call('GET', '/api/v1/music/search?q=' + encodeURIComponent(q), { token });
+  // 65 different new searches at the same moment: exactly 60 go to YouTube
+  const all = await Promise.all(Array.from({ length: 65 }, (_, i) => ask('limit ' + tag + ' ' + i, t)));
+  const ok = all.filter((r) => r.status === 200), no = all.filter((r) => r.status === 429);
+  assert.equal(ok.length, 60, all.map((r) => r.status).join(' '));
+  assert.equal(no.length, 5);
+  assert.equal(ytSearches, before + 60);
+  assert.match(no[0].j.detail, /Try again in \d+ minutes?\. Songs people have searched for before still come up\./);
+  // at the cap: a search someone made before still answers, and costs nothing
+  const done = 'limit ' + tag + ' ' + all.findIndex((r) => r.status === 200);
+  const again = await ask(done, t);
+  assert.equal(again.status, 200); assert.equal(again.j.cached, true);
+  assert.equal((await ask('limit ' + tag + ' more', t)).status, 429);
+  assert.equal(ytSearches, before + 60);
+  // the cap is per person: someone else at the same address still searches
+  const other = await ask('limit ' + tag + ' other', (await pass('Ola')).token);
+  assert.equal(other.status, 200); assert.equal(other.j.items.length, 2);
+  assert.equal(ytSearches, before + 61);
+});
+
 // ---------------------------------------------------------------- live party
 function socket(code, token) {
   const ws = new WebSocket(BASE.replace('http', 'ws') + '/ws/v1/party/' + code + '?token=' + encodeURIComponent(token));
