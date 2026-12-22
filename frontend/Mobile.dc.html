@@ -454,26 +454,21 @@ class Component extends DCLogic {
       p.passes.forEach(function (q) {
         if (p.passes.length === 1) { clear(cov); cov.fillStyle = '#fff'; cov.fillRect(0, 0, W, H); }
         else {
+          // the rows of spray add up to one solid band with soft edges: paint that band in one fill
+          // (replaying every particle took 100+ ms for a big stencil)
           clear(cov);
-          var pp = sprayPos(p, q, 0);
-          for (var u = 0; u <= 1.0001; u += 1 / (q.rows * 60)) { var sp = sprayPos(p, q, u); emit(sp.x, sp.y, Math.hypot(sp.x - pp.x, sp.y - pp.y), 0.004, p.sig); pp = sp; }
+          var s = p.s, f = p.sig * 1.8, y0 = s.y + s.h * q.b0, y1 = s.y + s.h * q.b1, e = f / (y1 - y0 + 2 * f);
+          var g = cov.createLinearGradient(0, y0 - f, 0, y1 + f);
+          g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(e, '#fff'); g.addColorStop(1 - e, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+          cov.fillStyle = g; cov.fillRect(s.x - f, y0 - f, s.w + 2 * f, y1 - y0 + 2 * f);
         }
         lp.drawImage(canPaint(q.c), 0, 0, W, H);
       });
       lp.globalCompositeOperation = 'destination-out'; lp.globalAlpha = 0.35; lp.drawImage(grain.canvas, 0, 0, W, H); lp.globalAlpha = 1; lp.globalCompositeOperation = 'source-over';
       wall.drawImage(lp.canvas, 0, 0, W, H); clear(cov); clear(lp);
     }
-    // repaint what was already finished; return where to pick up
-    function resumeAt(t) {
-      if (!(t > 0)) return 0;
-      if (t >= holdAt) { plan.forEach(bakeInstant); return t; }
-      for (var i = 0; i < plan.length; i++) {
-        if (t < plan[i].end) { for (var j = 0; j < i; j++) bakeInstant(plan[j]); return plan[i].start; }
-      }
-      return 0;
-    }
 
-    var start = 0, clock = 0, canPos = { x: W + 120, y: -80 }, lastT = null, fresh = -1, freshAt = 0, lifted = -1;
+    var bakeQ = null, bakeT = 0, start = 0, clock = 0, canPos = { x: W + 120, y: -80 }, lastT = null, fresh = -1, freshAt = 0, lifted = -1;
     function frame(now) {
       if (self._dead) return;
       if (self._off) { self._raf = 0; self._pausedAt = now; return; }
@@ -481,7 +476,19 @@ class Component extends DCLogic {
       if (scene < 0) {
         var sv = readSave(), sn = sv ? sv.scene : 0;
         if (!ready(sn)) { self._raf = requestAnimationFrame(frame); return; }
-        newScene(sn); sceneStart = clock - resumeAt(sv ? sv.t : 0); li = -1; qi = -1; lifted = -1; fresh = -1;
+        // open on a finished piece, never a half-sprayed wall; the next piece is sprayed after it.
+        // the finished piece is painted a few stencils per frame so the page never freezes
+        newScene(sn); li = -1; qi = -1; lifted = -1; fresh = -1;
+        bakeQ = plan.slice(); bakeT = sv && sv.t > holdAt && sv.t < holdAt + T_HOLD - 3 ? sv.t : holdAt;
+      }
+      if (bakeQ) {
+        var tb = performance.now();
+        do { bakeInstant(bakeQ.shift()); } while (bakeQ.length && performance.now() - tb < 8);
+        clear(ctx); clear(stage); stage.drawImage(wall.canvas, 0, 0, W, H);
+        if (patch._ok && patch.naturalWidth) { stage.globalCompositeOperation = 'destination-in'; stage.drawImage(patch, 0, 0, W, H); stage.globalCompositeOperation = 'source-over'; }
+        ctx.drawImage(stage.canvas, 0, 0, W, H);
+        if (bakeQ.length) { self._raf = requestAnimationFrame(frame); return; }
+        bakeQ = null; sceneStart = clock - bakeT;
       }
       var t = clock - sceneStart;
       if (t > sceneLen) {
