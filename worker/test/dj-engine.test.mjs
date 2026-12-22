@@ -49,3 +49,27 @@ test('a silent or very short file is refused', () => {
   assert.throws(() => DJ.analyse([new Float32Array(SR * 5)], SR), /too short/);
   assert.throws(() => DJ.analyse([new Float32Array(SR * 20)], SR), /silent/);
 });
+
+test('sound colour and the feel guess', () => {
+  const fast = (b) => DJ.analyse([track(40, b, 0.1)], SR), slow = (b) => DJ.analyse([track(40, b, 0.1, [[57, 60, 64], [62, 65, 69]])], SR);
+  const a = fast(140);
+  assert.equal(a.f.length, 11);
+  assert.ok(a.f.every(Number.isFinite), 'finite numbers ' + a.f);
+  // made-up library: fast drums only, and slower tracks with chords
+  const lib = [138, 142, 145].map((b, i) => ({ t: 'fast ' + i, genre: 'Techno', f: fast(b).f }))
+    .concat([84, 88, 92].map((b, i) => ({ t: 'slow ' + i, genre: 'Hip-hop', f: slow(b).f })));
+  assert.equal(DJ.guessFeel(fast(141).f, lib).feel, 'Techno');
+  assert.equal(DJ.guessFeel(slow(86).f, lib).feel, 'Hip-hop');
+  assert.equal(DJ.guessFeel(a.f, lib.slice(0, 2)), null, 'needs at least 3 songs to compare with');
+  assert.equal(DJ.family('Jazz funk'), 'Funk & groove');
+  assert.equal(DJ.family('Minimal techno'), 'Techno');
+});
+
+test('the library carries sound colour, and the feel guess beats chance on it', async () => {
+  const fs = await import('node:fs');
+  const lib = JSON.parse(fs.readFileSync(new URL('../../frontend/music/library.json', import.meta.url), 'utf8')).tracks;
+  assert.ok(lib.every((t) => Array.isArray(t.f) && t.f.length === 11), 'every track has 11 colour numbers');
+  // leave one out: guess each song from the other 29. Always saying the biggest feel gets 10 of 30
+  const ok = lib.filter((t, i) => { const g = DJ.guessFeel(t.f, lib.filter((_, j) => j !== i)); return g && g.feel === DJ.family(t.genre); }).length;
+  assert.ok(ok >= 14, ok + ' of 30 right');
+});

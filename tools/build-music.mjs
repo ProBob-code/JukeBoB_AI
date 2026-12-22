@@ -7,7 +7,8 @@
 //   1. loudness evened out to -14 LUFS, so the decks mix without jumps in level
 //   2. AAC at 96 kbps, stereo, 44.1 kHz, in .m4a: a 3-minute track is about 2 MB and it
 //      plays on every phone and browser, iPhone included
-//   3. tempo, beat grid, key and waveform read from the encoded file (frontend/dj-engine.js)
+//   3. tempo, beat grid, key, waveform and sound colour read from the encoded file (frontend/dj-engine.js);
+//      the sound colour lets the AI DJ guess the feel of songs people add
 // and frontend/music/library.json lists them all with their credits and licences.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -44,7 +45,7 @@ for (const s of list) {
   const bytes = fs.statSync(out).size;
   lib.push({
     id: 'lib:' + nn, file: 'music/' + file, t: s.title, a: s.artist, genre: s.genre, c: COLS[s.n % COLS.length],
-    d: a.dur, bpm: a.bpm, beat0: a.beat0, bpmOk: a.bpmOk, key: a.key, peaks: a.peaks, bytes,
+    d: a.dur, bpm: a.bpm, beat0: a.beat0, bpmOk: a.bpmOk, key: a.key, peaks: a.peaks, f: a.f, bytes,
     lic: s.licence, licUrl: s.licence_url, page: s.page,
   });
   console.log(nn, s.title.padEnd(26), String(Math.round(a.dur)).padStart(4) + ' s', String(a.bpm).padStart(7) + ' BPM', a.bpmOk ? '   ' : '(?)', (a.key || '').padEnd(9), (bytes / 1e6).toFixed(2) + ' MB');

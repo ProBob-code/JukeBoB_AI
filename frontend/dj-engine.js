@@ -1,6 +1,7 @@
 /* =====================================================================
    JukeBoBs AI DJ audio. Everything here runs on the device:
-     analyse()   reads a track's tempo, beat grid, key and waveform
+     analyse()   reads a track's tempo, beat grid, key, waveform and sound colour
+     guessFeel() names a song's feel from the library songs that sound most like it
      pack()      keeps a song someone adds from their phone small, in memory only
      unpack()    turns it back into sound for a deck
      Voice       plays one deck: pitch, loops, seeking and scratching
@@ -149,6 +150,70 @@
     return num / (Math.sqrt(da * db) || 1);
   }
 
+  // ---------------------------------------------------------------- sound colour, for the feel guess
+  /** A short description of how a track sounds: where its energy sits, how bright, busy and steady it is.
+      The library build and songs people add get the same numbers, so they can be compared. */
+  function colour(x, sr, on, tp, k) {
+    var N = 2048, W = hann(N), total = Math.max(0, Math.floor((x.length - N) / N)), use = Math.min(total, 360), step = total / (use || 1);
+    var edges = [120, 400, 1500, 4000], band = [0, 0, 0, 0, 0], re = new Float64Array(N), im = new Float64Array(N), fb = [0, 0, 0, 0, 0];
+    var cen = 0, flat = 0, fr = 0, lv = [];
+    for (var u = 0; u < use; u++) {
+      var o = Math.floor(u * step) * N, i, e = 0;
+      for (i = 0; i < N; i++) { re[i] = x[o + i] * W[i]; im[i] = 0; e += x[o + i] * x[o + i]; }
+      e = Math.sqrt(e / N); if (e < 0.003) continue; // quiet gaps say nothing about the sound
+      lv.push(20 * Math.log10(e));
+      fft(re, im);
+      var tot = 0, wsum = 0, lg = 0, nb = 0, b = 0; fb.fill(0);
+      for (var q = 1; q < N / 2; q++) {
+        var hz = q * sr / N, pw = re[q] * re[q] + im[q] * im[q];
+        while (b < 4 && hz >= edges[b]) b++;
+        fb[b] += pw; tot += pw; wsum += pw * hz; lg += Math.log(pw + 1e-12); nb++;
+      }
+      if (tot > 0) { for (i = 0; i < 5; i++) band[i] += fb[i] / tot; cen += wsum / tot; flat += Math.exp(lg / nb) / (tot / nb); fr++; }
+    }
+    if (!fr) return null;
+    // how many hits a second: peaks in the onset curve well above its usual level
+    var env = on.env, n = env.length, mean = 0, sd = 0, j;
+    for (j = 0; j < n; j++) mean += env[j]; mean /= n || 1;
+    for (j = 0; j < n; j++) sd += (env[j] - mean) * (env[j] - mean); sd = Math.sqrt(sd / (n || 1));
+    var gap = Math.round(on.fps * 0.06), last = -gap, hits = 0, th = mean + sd;
+    for (j = 1; j < n - 1; j++) if (env[j] > th && env[j] >= env[j - 1] && env[j] >= env[j + 1] && j - last >= gap) { hits++; last = j; }
+    var lm = 0, ls = 0; for (j = 0; j < lv.length; j++) lm += lv[j]; lm /= lv.length;
+    for (j = 0; j < lv.length; j++) ls += (lv[j] - lm) * (lv[j] - lm); ls = Math.sqrt(ls / lv.length);
+    var r3 = function (v) { return Math.round(v * 1000) / 1000; };
+    // [tempo, low, low-mid, high-mid, air, brightness, noisiness, hits a second, loudness swing, pulse, minor]
+    return [r3(tp.bpm || 0), r3((band[0] + band[1]) / fr), r3(band[2] / fr), r3(band[3] / fr), r3(band[4] / fr), r3(Math.log2(cen / fr)),
+      r3(flat / fr), r3(hits / (n / on.fps)), r3(ls), r3(tp.sharp || 0), /minor/.test(k.name) ? 1 : 0];
+  }
+  // tempo and where the energy sits say the most; checked leave-one-out on the 30 library songs (about half right)
+  var COL_W = [1, 0.8, 0.8, 0.3, 0.8, 0.8, 0.3, 0.3, 0.2, 0.2, 0.2];
+  /** The broad feel a library genre belongs to. */
+  function family(genre) {
+    var g = String(genre || '').toLowerCase();
+    return /techno/.test(g) ? 'Techno' : /hip-hop|hip hop|rap/.test(g) ? 'Hip-hop' : /disco|feel-good/.test(g) ? 'Disco & feel-good'
+      : /electro|electronic|chiptune|house/.test(g) ? 'Electronic' : /funk|groove/.test(g) ? 'Funk & groove' : /jazz|lounge|soul/.test(g) ? 'Jazz & soul' : (genre || 'Other');
+  }
+  /** Guess a song's feel from the library songs that sound most like it.
+      f: colour() numbers; lib: [{ f, genre, t }]. Returns { feel, conf (0-1), near: [two titles] } or null. */
+  function guessFeel(f, lib) {
+    lib = (lib || []).filter(function (x) { return x && x.f && x.f.length === (f || []).length; });
+    if (!f || lib.length < 3) return null;
+    var D = f.length, mu = [], sd = [], d, i;
+    for (d = 0; d < D; d++) {
+      var m = 0, v = 0; for (i = 0; i < lib.length; i++) m += lib[i].f[d]; m /= lib.length;
+      for (i = 0; i < lib.length; i++) v += (lib[i].f[d] - m) * (lib[i].f[d] - m);
+      mu.push(m); sd.push(Math.sqrt(v / lib.length) || 1);
+    }
+    var near = lib.map(function (x) {
+      var s = 0; for (var e = 0; e < D; e++) { var z = ((f[e] - mu[e]) - (x.f[e] - mu[e])) / sd[e]; s += COL_W[e] * z * z; }
+      return { x: x, d: Math.sqrt(s) };
+    }).sort(function (a, b) { return a.d - b.d; }).slice(0, 5);
+    var vote = {}, tot = 0;
+    near.forEach(function (n) { var w = 1 / (0.25 + n.d), fam = family(n.x.genre); vote[fam] = (vote[fam] || 0) + w; tot += w; });
+    var best = Object.keys(vote).sort(function (a, b) { return vote[b] - vote[a]; })[0];
+    return { feel: best, conf: Math.round(vote[best] / tot * 100) / 100, near: near.filter(function (n) { return family(n.x.genre) === best; }).slice(0, 2).map(function (n) { return n.x.t; }) };
+  }
+
   /** The waveform the deck draws: n loudness values, 4 to 100. */
   function peaks(x, n) {
     var out = [], per = x.length / n, mx = 0, raw = [];
@@ -164,7 +229,7 @@
     if (m.peak < 0.001) throw new Error('That file is silent.');
     var on = onsets(m.x, m.sr), tp = tempo(on.env, on.fps), k = key(m.x, m.sr), beat = tp.bpm ? 60 / tp.bpm : 0;
     var b0 = beat ? ((tp.phase + on.lag) % beat + beat) % beat : 0;
-    return { dur: Math.round(dur * 100) / 100, bpm: tp.bpm, beat0: Math.round(b0 * 1000) / 1000, bpmOk: tp.ok, key: k.name, keyConf: k.conf, peaks: peaks(m.x, 256) };
+    return { dur: Math.round(dur * 100) / 100, bpm: tp.bpm, beat0: Math.round(b0 * 1000) / 1000, bpmOk: tp.ok, key: k.name, keyConf: k.conf, peaks: peaks(m.x, 256), f: colour(m.x, m.sr, on, tp, k) };
   }
 
   // ---------------------------------------------------------------- browser: decode, pack, unpack
@@ -328,7 +393,7 @@
     s.connect(g); g.connect(this.out); s.start(t, off); s.stop(t + dur + 0.01);
   };
 
-  var API = { analyse: analyse, analyseBuffer: analyseBuffer, decode: decode, pack: pack, unpack: unpack, Voice: Voice, NOTES: NOTES, _tempo: tempo, _onsets: onsets, _key: key, _toMono: toMono };
+  var API = { analyse: analyse, analyseBuffer: analyseBuffer, guessFeel: guessFeel, family: family, decode: decode, pack: pack, unpack: unpack, Voice: Voice, NOTES: NOTES, _tempo: tempo, _onsets: onsets, _key: key, _toMono: toMono };
   if (typeof module === 'object' && module && module.exports) module.exports = API;
   root.JBDJ = API;
 })(typeof window !== 'undefined' ? window : globalThis);
