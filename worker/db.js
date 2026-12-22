@@ -62,6 +62,17 @@ const SCHEMA = [
   // every admin decision, and every print approved automatically
   `CREATE TABLE IF NOT EXISTS corpus_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, uid TEXT NOT NULL, action TEXT NOT NULL, sid TEXT NOT NULL DEFAULT '', sub INTEGER, note TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS song_alias (alias TEXT PRIMARY KEY, id TEXT NOT NULL)`,
+  // Razorpay (payments.js): one row per order; mode is test or live, amounts in paise
+  `CREATE TABLE IF NOT EXISTS payments (
+    order_id TEXT PRIMARY KEY, uid TEXT NOT NULL, coins INTEGER NOT NULL CHECK (coins > 0), amount INTEGER NOT NULL CHECK (amount > 0),
+    mode TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'created', payment_id TEXT, method TEXT NOT NULL DEFAULT '',
+    created INTEGER NOT NULL, paid_at INTEGER, refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded >= 0 AND refunded <= amount))`,
+  `CREATE INDEX IF NOT EXISTS payments_uid ON payments (uid, status, paid_at)`,
+  `CREATE TABLE IF NOT EXISTS refunds (
+    id TEXT PRIMARY KEY, uid TEXT NOT NULL, order_id TEXT NOT NULL, payment_id TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+    coins INTEGER NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, rzp_id TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS refunds_uid ON refunds (uid, status)`,
+  `CREATE INDEX IF NOT EXISTS refunds_rzp ON refunds (rzp_id)`,
   `CREATE TABLE IF NOT EXISTS fp_index (h INTEGER NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS fp_index_h ON fp_index (h)`,
   `CREATE INDEX IF NOT EXISTS fp_index_sid ON fp_index (sid)`,
