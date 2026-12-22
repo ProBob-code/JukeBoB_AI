@@ -17,6 +17,7 @@ import { room, slice, song } from './synth.mjs';
 const BASE = process.env.JB_BASE || 'http://127.0.0.1:8787';
 const CLIENT = 'test-client.apps.googleusercontent.com';
 let google;
+let ytSearches = 0; // searches that reached the fake YouTube
 
 // fake YouTube: these videos exist; anything else doesn't
 const VIDEOS = {
@@ -38,7 +39,9 @@ before(async () => {
       return;
     }
     if (u.pathname === '/youtube/v3/search') {
-      res.end(JSON.stringify({ items: ['AAAAAAAAAAA', 'CCCCCCCCCCC'].map((id) => ({ id: { videoId: id } })) }));
+      ytSearches++;
+      // a little slow, like the real one, so searches arriving together overlap
+      setTimeout(() => res.end(JSON.stringify({ items: ['AAAAAAAAAAA', 'CCCCCCCCCCC'].map((id) => ({ id: { videoId: id } })) })), 250);
       return;
     }
     const cred = u.searchParams.get('id_token') || '';
@@ -140,6 +143,25 @@ test('profile, search through YouTube, no top-up, admin is staff only', async ()
   const ov = await call('GET', '/api/v1/admin/overview', { token: staff });
   assert.equal(ov.status, 200); assert.ok(ov.j.users >= 1);
   assert.deepEqual((await call('GET', '/api/wtpt/approved-events')).j, { events: [] });
+});
+
+test('a search asked before costs no YouTube quota: same words, any case or spacing, or many at once', async () => {
+  const q = 'cache check ' + uniq(), before = ytSearches;
+  const first = (await call('GET', '/api/v1/music/search?q=' + encodeURIComponent(q))).j;
+  assert.equal(ytSearches, before + 1);
+  assert.equal(first.items.length, 2); assert.ok(!first.cached);
+  const again = (await call('GET', '/api/v1/music/search?q=' + encodeURIComponent('  ' + q.toUpperCase().replace(' ', '   ') + ' '))).j;
+  assert.equal(again.cached, true, JSON.stringify(again).slice(0, 300) + ' searches ' + ytSearches);
+  assert.deepEqual(again.items, first.items);
+  assert.equal(ytSearches, before + 1, 'answered from the copy');
+  // a whole party searching the same new song at the same moment: one request to YouTube
+  const q2 = 'crowd check ' + uniq();
+  const all = await Promise.all(Array.from({ length: 12 }, () => call('GET', '/api/v1/music/search?q=' + encodeURIComponent(q2))));
+  assert.ok(all.every((r) => r.status === 200 && r.j.items.length === 2));
+  assert.equal(ytSearches, before + 2);
+  // a different number of results is a different question
+  await call('GET', '/api/v1/music/search?n=1&q=' + encodeURIComponent(q));
+  assert.equal(ytSearches, before + 3);
 });
 
 // ---------------------------------------------------------------- live party
@@ -278,6 +300,36 @@ test('bids in two parties at once can never hold more than the balance', async (
   assert.equal(got.filter((m) => m.t === 'error').length, 1);
   assert.deepEqual((await me(gt)).wallet, { free: 500, paid: 0, hold: 300 });
   for (const r of rooms) { r.host.close(); r.guest.close(); }
+});
+
+test('online counts are written in groups, and the last change still lands', async () => {
+  const ht = (await pass('H4')).token, gt = (await pass('G4')).token;
+  const code = await newParty(ht, 'N4');
+  const host = socket(code, ht);
+  await host.next();
+  assert.equal((await call('GET', '/api/v1/parties/' + code)).j.party.live, true, 'the first change is written straight away');
+  // a guest comes and the host leaves inside the 2 s gap: written by the room's alarm
+  const guest = socket(code, gt);
+  await guest.next();
+  host.close();
+  await new Promise((r) => setTimeout(r, 400));
+  await new Promise((r) => setTimeout(r, 2600));
+  assert.equal((await call('GET', '/api/v1/parties/' + code)).j.party.live, false, 'host gone after the gap');
+  guest.close();
+});
+
+test('guests with the same name joining at the same moment all get in, each with their own name', async () => {
+  const ht = (await pass('H5')).token, code = await newParty(ht, 'N5');
+  const host = socket(code, ht);
+  await host.next();
+  const toks = [];
+  for (let i = 0; i < 8; i++) toks.push((await pass('Rahul')).token);
+  const guests = toks.map((t) => socket(code, t));
+  const hellos = await Promise.all(guests.map((g) => g.next()));
+  assert.ok(hellos.every((h) => h.t === 'hello' && h.role === 'guest'), JSON.stringify(hellos.map((h) => h.t + ':' + (h.msg || h.me))));
+  assert.deepEqual(hellos.map((h) => h.me).sort(), ['Rahul', 'Rahul 2', 'Rahul 3', 'Rahul 4', 'Rahul 5', 'Rahul 6', 'Rahul 7', 'Rahul 8']);
+  for (const g of guests) g.close();
+  host.close();
 });
 
 test('a guest offline host gets told; bad token and unknown party are refused', async () => {

@@ -29,6 +29,8 @@ import { bestMatch } from './prints.js';
 
 // a song's last codes may arrive this long after the next song started (FP_GRACE_MS in tests)
 const grace = (env) => Number(env.FP_GRACE_MS || 15000);
+// how often the room writes its online counts, and re-reads its party row
+const ONLINE_MS = 2000, PARTY_MS = 60000;
 
 const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch (e) { /* closed */ } };
 
@@ -48,7 +50,23 @@ export class PartyRoom extends DurableObject {
   hostSockets() { return this.ctx.getWebSockets('host'); }
   guestSockets() { return this.ctx.getWebSockets('guest'); }
 
+  // Online counts reach D1 at most every 2 seconds: a crowd joining at once is a few writes,
+  // not one per guest. A change inside the gap is written by alarm(), so the last one lands.
   async markOnline(gone) {
+    if (!this.code) return;
+    const t = Date.now();
+    if (t - (this._markAt || 0) >= ONLINE_MS) { this._markAt = t; await this.writeOnline(gone); return; }
+    if (!this._markLater) { this._markLater = true; await this.ctx.storage.setAlarm(this._markAt + ONLINE_MS); }
+  }
+
+  async alarm() {
+    this._markLater = false;
+    this._code = this._code || (await this.ctx.storage.get('code'));
+    this._markAt = Date.now();
+    await this.writeOnline();
+  }
+
+  async writeOnline(gone) {
     const p = this.code;
     if (!p) return;
     const open = (list) => list.filter((w) => w !== gone && w.readyState !== WebSocket.CLOSED && w.readyState !== WebSocket.CLOSING).length;
@@ -58,6 +76,17 @@ export class PartyRoom extends DurableObject {
 
   get code() { return this._code || null; }
 
+  // The party's row, kept in memory. Only this room ends a party (end() below) and nothing
+  // else changes what the room reads from the row, so it's read from D1 once after the room
+  // wakes and then at most once a minute, not on every vote, bid and state update.
+  async party(code) {
+    const c = this._p;
+    if (c && c.p && c.code === code && (c.p.ended || Date.now() - c.at < PARTY_MS)) return c.p;
+    return this.keepParty(code, await getParty(this.env.DB, code));
+  }
+
+  keepParty(code, p) { this._p = { code, p, at: Date.now() }; return p; }
+
   /** WebSocket upgrade, forwarded by the Worker after it checked the token and the party. */
   async fetch(request) {
     const uid = request.headers.get('X-JB-Uid');
@@ -66,6 +95,7 @@ export class PartyRoom extends DurableObject {
     await this.ctx.storage.put('code', code);
     const db = this.env.DB;
     const [u, p] = await Promise.all([getUser(db, uid), getParty(db, code)]);
+    this.keepParty(code, p);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     if (!u || !p || p.ended) {
@@ -84,19 +114,7 @@ export class PartyRoom extends DurableObject {
       for (const m of rows) members.push({ who: m.handle, wallet: await walletOf(db, m), color: m.color });
       send(server, { t: 'hello', role: 'host', me: p.host_name, party: await publicParty(db, { ...p, host_online: 1 }), members, state });
     } else {
-      let row = await db.prepare('SELECT handle FROM party_members WHERE code = ? AND uid = ?').bind(code, u.id).first();
-      let handle = row && row.handle;
-      if (!handle) {
-        const taken = new Set((await db.prepare('SELECT handle FROM party_members WHERE code = ?').bind(code).all()).results.map((r) => r.handle));
-        for (const x of [p.host_name, 'Host', 'AI', 'JukeBoBs', 'JukeBoB', '*']) taken.add(x);
-        handle = u.name;
-        for (let i = 2; taken.has(handle); i++) handle = u.name + ' ' + i;
-        await db.batch([
-          db.prepare('INSERT INTO party_members (code, handle, uid) VALUES (?, ?, ?)').bind(code, handle, u.id),
-          db.prepare('UPDATE users SET joined = joined + 1 WHERE id = ?').bind(u.id),
-          db.prepare('INSERT INTO user_parties (uid, code, t, role, at, host) VALUES (?, ?, ?, ?, ?, ?)').bind(u.id, code, p.title, 'guest', now(), p.host_name),
-        ]);
-      }
+      const handle = await this.memberHandle(db, code, p, u);
       this.ctx.acceptWebSocket(server, ['guest']);
       server.serializeAttachment({ uid: u.id, who: handle, host: false });
       const wallet = await walletOf(db, u);
@@ -107,13 +125,37 @@ export class PartyRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  // Guests get their name at the party one at a time. Without this, two guests called the same
+  // arriving together could both pick "Rahul 2", and the second one's join failed.
+  memberHandle(db, code, p, u) {
+    const run = () => this.pickHandle(db, code, p, u);
+    const next = (this._joins || Promise.resolve()).then(run, run);
+    this._joins = next.catch(() => {});
+    return next;
+  }
+
+  async pickHandle(db, code, p, u) {
+    const row = await db.prepare('SELECT handle FROM party_members WHERE code = ? AND uid = ?').bind(code, u.id).first();
+    if (row) return row.handle;
+    const taken = new Set((await db.prepare('SELECT handle FROM party_members WHERE code = ?').bind(code).all()).results.map((r) => r.handle));
+    for (const x of [p.host_name, 'Host', 'AI', 'JukeBoBs', 'JukeBoB', '*']) taken.add(x);
+    let handle = u.name;
+    for (let i = 2; taken.has(handle); i++) handle = u.name + ' ' + i;
+    await db.batch([
+      db.prepare('INSERT INTO party_members (code, handle, uid) VALUES (?, ?, ?)').bind(code, handle, u.id),
+      db.prepare('UPDATE users SET joined = joined + 1 WHERE id = ?').bind(u.id),
+      db.prepare('INSERT INTO user_parties (uid, code, t, role, at, host) VALUES (?, ?, ?, ?, ?, ?)').bind(u.id, code, p.title, 'guest', now(), p.host_name),
+    ]);
+    return handle;
+  }
+
   async webSocketMessage(ws, raw) {
     let m;
     try { m = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch (e) { return; }
     if (!m || typeof m !== 'object' || Array.isArray(m)) return;
     const me = ws.deserializeAttachment() || {};
     const code = this._code || (this._code = await this.ctx.storage.get('code'));
-    const p = await getParty(this.env.DB, code);
+    const p = await this.party(code);
     if (!p || p.ended) return;
     try {
       if (me.host) {
@@ -366,6 +408,7 @@ export class PartyRoom extends DurableObject {
       stmts.push(ledgerStmt(db, h.uid, 'Party ended · hold released', '0 spent', 'refund'));
     }
     await db.batch(stmts);
+    if (p) this.keepParty(code, { ...p, ended: 1, host_online: 0, guests_online: 0 });
     for (const ws of this.ctx.getWebSockets()) {
       if (!(ws.deserializeAttachment() || {}).host) send(ws, { t: 'ended' });
       try { ws.close(1000, 'ended'); } catch (e) {}
