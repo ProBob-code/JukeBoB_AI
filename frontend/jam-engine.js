@@ -401,7 +401,8 @@
             if (last && last.key === k) last.beats += B;
             else runs.push({ key: k, beats: B, ...parseKey(k) });
         }
-        return { runs, repeats };
+        // the loop's first chord starts at block s: the beat it lands on lets a live beat join in the right place
+        return { runs, repeats, start: blocks[s] ? blocks[s].start : 0 };
     }
 
     const KS_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -745,7 +746,268 @@
             features,
             genres,
             style: describeStyle(features, key),
+            beats,                       // seconds into the recording of every beat heard
+            loopStart: loop.start || 0,  // the beat the chord loop starts on
+            loopBeats,
         };
+    }
+
+    /**
+     * Where the player is about to be, from analyze() of what the mic heard up to its end:
+     * their next beat comes `in` seconds after the end of the recording, and it is beat `beat`
+     * of their chord loop (0 = the loop's first chord). `ahead` leaves time to schedule it.
+     */
+    function nextBeat(a, ahead = 0.15) {
+        const bs = a.beats;
+        if (!bs || !bs.length || !(a.bpmExact > 0)) return null;
+        const P = 60 / a.bpmExact, last = bs.length - 1;
+        const k = Math.max(1, Math.ceil((a.duration + ahead - bs[last]) / P));
+        const lb = a.loopBeats || 4, idx = last + k;
+        // analyze() times a beat by the start of the analysis window it shows in; the strum itself comes
+        // about 40 ms into it (measured on plucked riffs from 78 to 135 BPM)
+        return { in: bs[last] + k * P + 0.04 - a.duration, beat: ((idx - (a.loopStart || 0)) % lb + lb) % lb, period: P };
+    }
+
+    // ================= Follow a player live =================
+    // While someone plays with the beat, the mic hears them and also the beat coming back out of
+    // the speakers. Follower gets both: the mic, and the beat as it was sent out (ref). It learns
+    // how loud and how late the beat comes back into the mic, takes that away, and reads the
+    // player's own tempo and timing from what is left. step() turns those into a gentle change of
+    // tempo and a small nudge of the beat's timing, so the beat follows a player who slows down
+    // or pushes on, without chasing every wobble.
+    function combFit(env, from, to, fps, bpm) {
+        const P = fps * 60 / bpm, B = 48, h = new Float64Array(B);
+        let tot = 0;
+        for (let t = from; t < to; t++) {
+            const v = env[t];
+            if (!v) continue;
+            const ph = (t - from) / P;
+            h[Math.floor((ph - Math.floor(ph)) * B) % B] += v; tot += v;
+        }
+        let best = 0, bi = 0;
+        for (let i = 0; i < B; i++) { const s = h[(i + B - 1) % B] * 0.5 + h[i] + h[(i + 1) % B] * 0.5; if (s > best) { best = s; bi = i; } }
+        const a = h[(bi + B - 1) % B], b = h[bi], c = h[(bi + 1) % B], den = a + b + c, frac = den ? (c - a) / den : 0;
+        // how strong the off-beat (half a beat away) is against the beat: near 1, they can't be told apart
+        const hi = (bi + B / 2) % B, half = best ? (h[(hi + B - 1) % B] * 0.5 + h[hi] + h[(hi + 1) % B] * 0.5) / best : 0;
+        return { score: tot ? best / tot : 0, phase: ((bi + 0.5 + frac) / B) % 1, P, half };
+    }
+    // the frame of the last beat on a grid fitted over [from, to)
+    const top0 = (x, a, b) => { let m = 0; for (let t = a; t < b; t++) m = Math.max(m, x[t]); return m; };
+    const lastOnGrid = (g, from, to) => { let t = from + g.phase * g.P; while (t + g.P <= to - 1) t += g.P; return t; };
+    function detrendTail(env, R) {
+        const n = env.length, out = new Float32Array(n);
+        let acc = 0, lo = 0, hi = -1;
+        for (let i = 0; i < n; i++) {
+            while (hi < Math.min(n - 1, i + R)) acc += env[++hi];
+            while (lo < i - R) acc -= env[lo++];
+            out[i] = Math.max(0, env[i] - acc / (hi - lo + 1));
+        }
+        return out;
+    }
+    // sound is read in six bands; an onset is a band getting louder from one frame to the next
+    const BAND_HZ = [150, 300, 600, 1200, 2400, 5000];
+    const pct = (arr, q) => { const a = Array.from(arr).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : 0; };
+    // how the Follower reads and steers (tuned on worker/test/jam-follow.test.mjs)
+    const FOLLOW = { win: 3.5, fast: 2, sub: 1.4, half: 0.7, rate: 0.06, gain: 0.7, odd: 0.12, agree: 0.1, kfSame: 0.2, kf: 0.06, limFast: 0.05, lim: 0.015, kp: 0.45 };
+    class Follower {
+        /** bpm: the tempo the beat starts at. lagHint: seconds from sending a sound to hearing it back in the mic. */
+        constructor(sampleRate, o = {}) {
+            this.f = Math.max(1, Math.round(sampleRate / 11025));
+            this.sr = sampleRate / this.f;
+            this.N = 512; this.hop = 128; this.fps = this.sr / this.hop;
+            const hz = this.sr / this.N;
+            this.edges = BAND_HZ.map(h => Math.min(this.N / 2, Math.round(h / hz)));
+            this.win = new Float32Array(this.N);
+            for (let i = 0; i < this.N; i++) this.win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (this.N - 1));
+            this.re = new Float32Array(this.N); this.im = new Float32Array(this.N);
+            // per channel (0 mic, 1 the beat as sent): samples waiting, and band rises per frame
+            this.ch = [0, 1].map(() => ({ x: new Float32Array(this.N), fill: 0, acc: 0, cnt: 0, prev: new Float32Array(BAND_HZ.length), rise: [], frames: 0 }));
+            // where each of our beats was sent, in frames (from marks: a silent pulse on every beat)
+            this.marks = []; this.at = 0; this.markHi = false;
+            this.keep = Math.round(this.fps * 9);
+            this.lagHint = o.lagHint == null ? 0.05 : o.lagHint;
+            this.bpm = o.bpm || 100;
+            this.lo = this.bpm * 0.65; this.hi = this.bpm * 1.45;
+            this.est = []; this.lags = []; this.lag = -1; this.gain = null;
+            this.since = 0; this.quiet = 0; this.pred = null; this.odd = null;
+            this.T = Object.assign({}, FOLLOW, o.tune);
+        }
+        /**
+         * Feed the mic and the beat as sent out (same length; ref may be null before the beat starts).
+         * marks, if given, is a silent channel that pulses on each of our beats: it says exactly where our
+         * beats are, so an off-beat hat is never taken for one.
+         */
+        push(mic, ref, marks) {
+            const f = this.f, N = this.N, hop = this.hop;
+            if (marks) for (let i = 0; i < marks.length; i++) {
+                const hi = marks[i] > 0.5;
+                if (hi && !this.markHi) this.marks.push((this.at + i) / f / hop);
+                this.markHi = hi;
+            }
+            this.at += mic.length;
+            while (this.marks.length && this.marks[0] < this.ch[1].frames - this.keep - 8) this.marks.shift();
+            for (let c = 0; c < 2; c++) {
+                const src = c ? ref : mic, C = this.ch[c], n = mic.length;
+                for (let i = 0; i < n; i++) {
+                    C.acc += src ? src[i] : 0;
+                    if (++C.cnt < f) continue;
+                    C.x[C.fill++] = C.acc / f; C.acc = 0; C.cnt = 0;
+                    if (C.fill === N) { this.frame(C); C.x.copyWithin(0, hop); C.fill = N - hop; }
+                }
+            }
+        }
+        frame(C) {
+            const { re, im, win, N, edges } = this;
+            for (let i = 0; i < N; i++) { re[i] = C.x[i] * win[i]; im[i] = 0; }
+            fft(re, im);
+            const rise = new Float32Array(edges.length);
+            let k = 1;
+            for (let b = 0; b < edges.length; b++) {
+                let s = 0;
+                for (; k < edges[b]; k++) s += Math.hypot(re[k], im[k]);
+                rise[b] = Math.max(0, s - C.prev[b]); C.prev[b] = s;
+            }
+            C.rise.push(rise); C.frames++;
+            if (C.rise.length > this.keep) C.rise.shift();
+        }
+        /** What the mic says about the player right now. */
+        read() {
+            const fps = this.fps, B = BAND_HZ.length, M = this.ch[0].rise, R = this.ch[1].rise, n = Math.min(M.length, R.length);
+            if (n < fps * 2.5) return { ok: false };
+            // each band on a common scale, so a loud kick doesn't drown out a strum
+            const scale = rows => { const s = []; for (let b = 0; b < B; b++) s.push(pct(rows.map(r => r[b]), 0.97)); const top = Math.max(...s, 1e-9); return s.map(v => Math.max(v, top * 0.02)); };
+            const sm = scale(M.slice(0, n)), sr = R.some(r => r.some(v => v > 0)) ? scale(R.slice(0, n)) : null;
+            const sum = (rows, s) => { const o = new Float32Array(n); if (!s) return o; for (let t = 0; t < n; t++) { let v = 0; for (let b = 0; b < B; b++) v += rows[t][b] / s[b]; o[t] = v; } return o; };
+            const m = sum(M, sm), r = sum(R, sr);
+            // our own beat's timing: its loudest hits (the kick, mostly), not every hat
+            const rRaw = new Float32Array(n);
+            if (sr) for (let t = 0; t < n; t++) { let v = 0; for (let b = 0; b < B; b++) v += R[t][b]; rRaw[t] = v; }
+            // 1. the beat in the mic: how late (frames) and how loud (per band)
+            if (sr && this.lags.length < 6) {
+                // look only near the delay the device reports: a player strumming in our rhythm a little off
+                // the beat also lines up with it, and must not be taken for the echo
+                const Lmin = Math.max(0, Math.round((this.lagHint - 0.045) * fps)), Lmax = Math.min(n - 1, Math.round((this.lagHint + 0.045) * fps));
+                let best = -1, bl = 0;
+                for (let L = Lmin; L <= Lmax; L++) {
+                    let s = 0, mm = 0, rr = 0;
+                    for (let t = L; t < n; t++) { const a = m[t], b = r[t - L]; s += a * b; mm += a * a; rr += b * b; }
+                    const c = s / (Math.sqrt(mm * rr) || 1);
+                    if (c > best) { best = c; bl = L; }
+                }
+                // the player only adds to the mic, so in each band the beat's own level is the low end of mic/beat where the beat hits
+                const g = [];
+                let share = 0, tot = 0;
+                for (let b = 0; b < B; b++) {
+                    const top = pct(R.map(x => x[b]), 0.97), ratios = [];
+                    for (let t = bl + 1; t < n - 1; t++) { const rv = R[t - bl][b]; if (rv > top * 0.3 && rv > 0) ratios.push(Math.max(M[t - 1][b], M[t][b], M[t + 1][b]) / rv); }
+                    g.push(ratios.length >= 6 ? pct(ratios, 0.25) : 0);
+                }
+                for (let t = bl; t < n; t++) for (let b = 0; b < B; b++) { const mv = M[t][b] / sm[b]; tot += mv; share += Math.min(mv, g[b] * R[t - bl][b] / sm[b]); }
+                // a real echo of the beat shows at every one of its hits; a player in time only at some
+                if (best > 0.2 && share > 0.08 * tot) {
+                    this.lags.push(bl);
+                    this.gain = this.gain ? this.gain.map((v, b) => 0.7 * v + 0.3 * g[b]) : g;
+                }
+                // use the first reading at once (until then the player can't be heard apart from the beat), then the middle one
+                if (this.lags.length) { if (this.lag < 0) this.echoAt = this.since; this.lag = this.lags.slice().sort((a, b) => a - b)[this.lags.length >> 1]; }
+            }
+            // 2. take the beat away: what is left is the player
+            const L = this.lag, e = new Float32Array(n);
+            for (let t = 0; t < n; t++) {
+                let v = 0;
+                for (let b = 0; b < B; b++) {
+                    let rv = 0;
+                    if (L >= 0 && this.gain) for (let d = -1; d <= 1; d++) { const j = t - L + d; if (j >= 0 && j < n && R[j][b] > rv) rv = R[j][b]; }
+                    v += Math.max(0, M[t][b] - (L >= 0 && this.gain ? this.T.sub * this.gain[b] * rv : 0)) / sm[b];
+                }
+                e[t] = v;
+            }
+            const W = Math.min(n, Math.round(fps * this.T.win)), from = n - W;
+            let et = 0, mt = 0;
+            for (let t = from; t < n; t++) { et += e[t]; mt += m[t]; }
+            if (!(et > 0) || et < 0.1 * mt) return { ok: false, quiet: true };
+            // only the clear rises count: a ringing chord's small wobbles are not beats
+            const th = pct(e.subarray(from), 0.8) * 0.5;
+            for (let t = 0; t < n; t++) e[t] = Math.max(0, e[t] - th);
+            // 3. the player's tempo near the one we have (never double or half), and their last beat
+            const cur = this.bpm;
+            let bb = cur, bs = -1, bg = null;
+            const tryB = b => { const g = combFit(e, from, n, fps, b), s = g.score * gauss(Math.log2(b / cur), 0, 0.22); if (s > bs) { bs = s; bb = b; bg = g; } };
+            for (let b = cur * 0.84; b <= cur * 1.19; b += 0.25) tryB(b);
+            for (let b = bb - 0.25; b <= bb + 0.25; b += 0.03) tryB(b);
+            if (bg.score < 0.25) return { ok: false, conf: bg.score };
+            // the last few seconds alone answer faster while the player is changing tempo
+            const f3 = n - Math.min(n, Math.round(fps * this.T.fast));
+            let b3 = bb, s3 = -1;
+            for (let b = bb * 0.92; b <= bb * 1.08; b += 0.1) { const g = combFit(e, f3, n, fps, b), sc = g.score * gauss(Math.log2(b / bb), 0, 0.1); if (sc > s3) { s3 = sc; b3 = b; } }
+            if (combFit(e, f3, n, fps, b3).score > 0.32 && Math.abs(b3 / bb - 1) > 0.025) bb = b3;
+            // 4. timing: the player's last beat against ours, as the mic hears ours. Our own beat is a clean
+            // signal, so its last strong hit is simply the latest loud peak of what we sent out
+            const W2 = Math.min(n, Math.round(fps * 2.5)), f2 = n - W2, gm = combFit(e, f2, n, fps, bb);
+            let ours = -1;
+            if (sr && this.marks.length) {
+                // the beat's own sound nearest our last mark: the frames whose window holds the mark
+                const base = this.ch[1].frames - n;
+                for (let i = this.marks.length - 1; i >= 0 && ours < 0; i--) {
+                    const m = this.marks[i] - base;
+                    if (m > n - 1 || m < f2) continue;
+                    let best = -1;
+                    for (let t = Math.max(f2, Math.floor(m - this.N / this.hop)); t <= Math.min(n - 1, Math.ceil(m) + 1); t++) if (best < 0 || rRaw[t] > rRaw[best]) best = t;
+                    if (best >= 0 && rRaw[best] > 0) ours = best;
+                }
+            } else if (sr) {
+                let top = 0;
+                for (let t = f2; t < n; t++) top = Math.max(top, rRaw[t]);
+                for (let t = n - 2; t > f2 && ours < 0; t--) if (rRaw[t] > top * 0.5 && rRaw[t] >= rRaw[t - 1] && rRaw[t] > rRaw[t + 1]) ours = t;
+            }
+            let err = null;
+            if (ours >= 0 && top0(rRaw, f2, n) > 0 && gm.score > 0.22) {
+                const sync = L >= 0 ? L : this.lagHint * fps, P = 60 * fps / cur;
+                let d = lastOnGrid(gm, f2, n) - ours - sync;
+                d = ((d % P) + P * 1.5) % P - P / 2;
+                // the player's in-between strums can be taken for the beat. When their off-beat is nearly as
+                // strong as the beat, the half that carries on from the last reading wins
+                const H = P / 2, want = this.pred != null ? this.pred * fps : 0;
+                if (gm.half > this.T.half) {
+                    const alt = d > 0 ? d - H : d + H;
+                    if (Math.abs(alt - want) < Math.abs(d - want)) d = alt;
+                }
+                err = d / fps;
+            }
+            return { ok: true, bpm: bb, conf: bg.score, err };
+        }
+        /** Call about twice a second with the seconds since the last call. */
+        step(dt) {
+            this.since += dt;
+            const a = this.read();
+            let nudge = 0;
+            if (a.ok) {
+                this.quiet = 0;
+                this.est.push(a.bpm);
+                if (this.est.length > 2) this.est.shift();
+                const tgt = this.est.reduce((x, y) => x + y, 0) / this.est.length, max = this.bpm * this.T.rate * dt;
+                let next = this.bpm + clamp((tgt - this.bpm) * this.T.gain, -max, max);
+                let err = a.err;
+                if (err != null && this.pred != null) {
+                    // one reading far from the last is more likely a misread than the player jumping: wait for a second
+                    // two odd readings in a row on the same side are believed: the player really moved
+                    const far = Math.abs(err - this.pred) > this.T.odd;
+                    if (far && !(this.odd != null && Math.sign(this.odd - this.pred) === Math.sign(err - this.pred) && Math.abs(err - this.odd) < this.T.agree)) { this.odd = err; err = null; }
+                    else this.odd = null;
+                }
+                if (err != null) {
+                    // a player who keeps landing late is slowing down (early: speeding up), before the tempo shows it
+                    const P = 60 / this.bpm, same = this.pred != null && Math.sign(this.pred) === Math.sign(err) && Math.abs(err) > 0.03;
+                    next *= 1 - clamp(err / P, -0.15, 0.15) * (same ? this.T.kfSame : this.T.kf);
+                    // pull in fast in the first seconds or while it keeps drifting one way, otherwise only small nudges
+                    const lim = this.since < 5 || this.since - (this.echoAt || 0) < 5 || same ? this.T.limFast : this.T.lim;
+                    nudge = clamp(err * this.T.kp, -lim, lim);
+                    this.pred = err - nudge;
+                }
+                this.bpm = clamp(next, this.lo, this.hi);
+            } else if (a.quiet) { this.quiet += dt; if (this.quiet > 2) this.pred = null; }
+            return { bpm: this.bpm, nudge, following: !!a.ok, quiet: this.quiet, echo: this.lag >= 0, conf: a.conf || 0 };
+        }
     }
 
     // ================= Synth voices =================
@@ -1614,12 +1876,13 @@
             this.volume = v;
             if (this.master) this.master.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
         }
-        start() {
+        /** at: when the first step sounds (context time, default now); step: which step of the loop it is. */
+        start(at, step) {
             const ctx = this.ensureCtx();
             ctx.resume();
             this.playing = true;
-            this.step = 0;
-            this.nextTime = ctx.currentTime + 0.08;
+            this.step = step && this.track ? step % this.track.totalSteps : 0;
+            this.nextTime = at > ctx.currentTime ? at : ctx.currentTime + 0.08;
             clearInterval(this.timer);
             this.timer = setInterval(() => this.tick(), 25);
             this.tick();
@@ -1638,6 +1901,7 @@
                 const step = this.step % this.track.totalSteps;
                 const t = this.nextTime + swingOffset(this.track, step, stepDur);
                 scheduleStep(ctx, this.bus, this.track, this.layers, step, t);
+                if (this.onBeat && step % 4 === 0) this.onBeat(this.nextTime, step);
                 const delay = Math.max(0, (t - ctx.currentTime) * 1000);
                 setTimeout(() => { if (this.playing && this.onStep) this.onStep(step); }, delay);
                 this.nextTime += stepDur;
@@ -1957,7 +2221,7 @@
     }
 
     window.JamEngine = {
-        analyze, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster, TONES, DEFAULT_TONES, toneOf, prepare, audition,
+        analyze, nextBeat, Follower, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster, TONES, DEFAULT_TONES, toneOf, prepare, audition,
         buildGraph, FX_DEFAULT, METERS, GENRE_BPM, parsePrompt, makeTrack, setKey, setMeter, setChords, diatonicChords, degreeIn,
         // for tests: render one drum hit or note without Web Audio
         _render: { drum: (kit, v, sr) => { const o = Object.assign({}, KIT_BASE[v], (KIT_DIFF[kit] || {})[v] || {}); return DRUM_RENDER[o.kind](sr, o); }, note: (tone, midi, sr) => RENDER[tone](sr, mtof(midi), midi) },

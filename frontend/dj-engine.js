@@ -222,14 +222,44 @@
     return out;
   }
 
+  /**
+   * How much is going on in each bar (loudness and hits together, 0-100 within the song), and where
+   * bar 1 falls: of the four beats a bar could start on, the one that hits hardest. Songs are built in
+   * phrases of 8 bars, so the set planner cuts and mixes on those.
+   */
+  function barEnergy(x, sr, on, bpm, b0, dur) {
+    var beat = 60 / bpm, best = 0, off = 0, k, i;
+    if (!(bpm > 0)) return null;
+    var flux = function (t) { var f = Math.round((t - on.lag) * on.fps); var m = 0; for (var j = f - 2; j <= f + 2; j++) if (j >= 0 && j < on.env.length && on.env[j] > m) m = on.env[j]; return m; };
+    for (k = 0; k < 4; k++) { var s = 0; for (var t = b0 + k * beat; t < dur; t += 4 * beat) s += flux(t); if (s > best) { best = s; off = k; } }
+    var bar0 = b0 + off * beat, barSec = 4 * beat, n = Math.floor((dur - bar0) / barSec), rms = [], hit = [];
+    for (i = 0; i < n; i++) {
+      var a = Math.floor((bar0 + i * barSec) * sr), e = Math.min(x.length, Math.floor((bar0 + (i + 1) * barSec) * sr)), q = 0;
+      for (var p = a; p < e; p += 4) q += x[p] * x[p];
+      rms.push(Math.sqrt(q / Math.max(1, (e - a) / 4)));
+      var fa = Math.max(0, Math.round((bar0 + i * barSec) * on.fps)), fe = Math.min(on.env.length, Math.round((bar0 + (i + 1) * barSec) * on.fps)), fs = 0;
+      for (var g = fa; g < fe; g++) fs += on.env[g];
+      hit.push(fs / Math.max(1, fe - fa));
+    }
+    return { bar0: Math.round(bar0 * 1000) / 1000, energy: mixScale([rms, hit], [0.6, 0.4]) };
+  }
+  /** Several per-bar measures, each spread over 0-1 between its quiet and busy ends, mixed and put on 0-100. */
+  function mixScale(rows, w) {
+    var n = rows[0].length, out = [];
+    var spread = rows.map(function (r) { var s = r.slice().sort(function (a, b) { return a - b; }), lo = s[Math.floor(n * 0.05)] || 0, hi = s[Math.min(n - 1, Math.floor(n * 0.95))] || 1; return function (v) { return hi > lo ? Math.max(0, Math.min(1, (v - lo) / (hi - lo))) : 0.5; }; });
+    for (var i = 0; i < n; i++) { var v = 0; for (var r = 0; r < rows.length; r++) v += w[r] * spread[r](rows[r][i]); out.push(Math.round(v * 100)); }
+    return out;
+  }
+
   /** Tempo, beat grid, key and waveform of a whole track. chans: one Float32Array per channel. */
   function analyse(chans, sr) {
     var m = toMono(chans, sr), dur = chans[0].length / sr;
     if (dur < 10) throw new Error('That song is too short for the decks: it needs at least 10 seconds.');
     if (m.peak < 0.001) throw new Error('That file is silent.');
     var on = onsets(m.x, m.sr), tp = tempo(on.env, on.fps), k = key(m.x, m.sr), beat = tp.bpm ? 60 / tp.bpm : 0;
-    var b0 = beat ? ((tp.phase + on.lag) % beat + beat) % beat : 0;
-    return { dur: Math.round(dur * 100) / 100, bpm: tp.bpm, beat0: Math.round(b0 * 1000) / 1000, bpmOk: tp.ok, key: k.name, keyConf: k.conf, peaks: peaks(m.x, 256), f: colour(m.x, m.sr, on, tp, k) };
+    var b0 = beat ? ((tp.phase + on.lag) % beat + beat) % beat : 0, be = barEnergy(m.x, m.sr, on, tp.bpm, b0, dur);
+    return { dur: Math.round(dur * 100) / 100, bpm: tp.bpm, beat0: Math.round(b0 * 1000) / 1000, bpmOk: tp.ok, key: k.name, keyConf: k.conf, peaks: peaks(m.x, 256), f: colour(m.x, m.sr, on, tp, k),
+      bar0: be ? be.bar0 : b0, energy: be ? be.energy : null };
   }
 
   // ---------------------------------------------------------------- browser: decode, pack, unpack
@@ -325,10 +355,11 @@
   Voice.prototype.dur = function () { return this.buf ? this.buf.duration : 0; };
   Voice.prototype.playing = function () { return !!this.src; };
   Voice.prototype._fadeOut = function (src, g, t) { try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.012); src.stop(t + 0.02); } catch (e) { /* already stopped */ } };
-  Voice.prototype.play = function (sec, rate) {
+  /** Play from `sec` of the track at `rate`; `when` (context time) starts it later, on a beat. */
+  Voice.prototype.play = function (sec, rate, when) {
     if (!this.buf) return;
-    var ac = this.ac, t = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain();
-    if (this.src) this._fadeOut(this.src, this.g, t);
+    var ac = this.ac, now = ac.currentTime, t = when > now ? when : now, s = ac.createBufferSource(), g = ac.createGain();
+    if (this.src) this._fadeOut(this.src, this.g, now);
     s.buffer = this.buf; s.playbackRate.value = Math.max(0.001, rate);
     if (this.lp) { s.loop = true; s.loopStart = this.lp.s; s.loopEnd = this.lp.e; }
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.01);
@@ -339,10 +370,16 @@
     this.src = s; this.g = g; this.off = sec; this.at = t; this.rate = rate;
   };
   Voice.prototype.stop = function () { if (!this.src) return; this.off = this.pos(); this._fadeOut(this.src, this.g, this.ac.currentTime); this.src = null; };
+  /** Stop at context time t, on a beat (a short fade so it doesn't click). */
+  Voice.prototype.stopAt = function (t) {
+    if (!this.src) return;
+    var g = this.g.gain, now = this.ac.currentTime;
+    try { g.setValueAtTime(1, Math.max(now, t - 0.012)); g.linearRampToValueAtTime(0, Math.max(now, t)); this.src.stop(Math.max(now, t) + 0.01); } catch (e) { /* already stopped */ }
+  };
   /** Where the needle is, in seconds of the track. */
   Voice.prototype.pos = function () {
     if (!this.src) return this.off;
-    var p = this.off + (this.ac.currentTime - this.at) * this.rate;
+    var p = this.off + Math.max(0, this.ac.currentTime - this.at) * this.rate;
     if (this.lp && p >= this.lp.e) p = this.lp.s + ((p - this.lp.s) % (this.lp.e - this.lp.s));
     return Math.min(p, this.dur());
   };
@@ -350,6 +387,7 @@
     r = Math.max(0.001, r);
     if (!this.src) { this.rate = r; return; }
     if (Math.abs(r - this.rate) < 1e-5) return;
+    if (this.ac.currentTime < this.at) { this.rate = r; this.src.playbackRate.value = r; return; } // not started yet
     this.off = this.pos(); this.at = this.ac.currentTime; this.rate = r;
     this.src.playbackRate.setValueAtTime(r, this.at);
   };
@@ -393,7 +431,192 @@
     s.connect(g); g.connect(this.out); s.start(t, off); s.stop(t + dur + 0.01);
   };
 
-  var API = { analyse: analyse, analyseBuffer: analyseBuffer, guessFeel: guessFeel, family: family, decode: decode, pack: pack, unpack: unpack, Voice: Voice, NOTES: NOTES, _tempo: tempo, _onsets: onsets, _key: key, _toMono: toMono };
+  // ---------------------------------------------------------------- the AI DJ's set
+  /** A key on the Camelot wheel: [1-12, 'A' minor or 'B' major], or null. */
+  function camelotOf(key) {
+    var m = /^([A-G])(#| sharp|b| flat)?\s*(major|minor)?/i.exec(String(key || '').trim()); if (!m) return null;
+    var acc = m[2] || '', pc = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()] + (/#|sharp/.test(acc) ? 1 : /b|flat/.test(acc) ? -1 : 0);
+    var minor = /minor/i.test(m[3] || ''), maj = ((minor ? pc + 3 : pc) % 12 + 12) % 12;
+    return [((maj * 7) % 12 + 7) % 12 + 1, minor ? 'A' : 'B'];
+  }
+  // a semitone up is seven steps round the wheel
+  function camShift(c, semis) { return c ? [((c[0] - 1 + 7 * semis) % 12 + 12) % 12 + 1, c[1]] : null; }
+  function keyRel(a, b) {
+    if (!a || !b) return null;
+    if (a[0] === b[0]) return a[1] === b[1] ? 'same key' : (b[1] === 'A' ? 'relative minor' : 'relative major');
+    var d = Math.abs(a[0] - b[0]);
+    return a[1] === b[1] && (d === 1 || d === 11) ? 'next door on the wheel' : null;
+  }
+  /** A song's bars: from its own analysis (energy per bar), or for a library song from its loudness outline. */
+  function barsOf(T) {
+    var bpm = T.bpm > 0 ? T.bpm : 120, barSec = 240 / bpm, bar0 = T.bar0 != null ? T.bar0 : (T.beat0 || 0), E = T.energy;
+    if (!E || !E.length) {
+      var P = T.peaks || [], n = Math.max(0, Math.floor((T.d - bar0) / barSec)), raw = [];
+      for (var i = 0; i < n; i++) {
+        var a = Math.floor((bar0 + i * barSec) / T.d * P.length), e = Math.max(a + 1, Math.floor((bar0 + (i + 1) * barSec) / T.d * P.length)), s = 0, c = 0;
+        for (var j = a; j < e && j < P.length; j++) { s += P[j]; c++; }
+        raw.push(c ? s / c : 0);
+      }
+      E = raw.length ? mixScale([raw], [1]) : [];
+    }
+    return { bpm: bpm, barSec: barSec, bar0: bar0, E: E };
+  }
+  /**
+   * The part of a song to play: whole 8-bar phrases, the busiest stretch of about `len` seconds,
+   * starting where a calmer phrase leads into it (that is where the mix in goes). len 'full': the
+   * whole song, from the first phrase with something going on to the end of the last one.
+   */
+  function highlight(T, len) {
+    var B = barsOf(T), E = B.E, PH = 8, phSec = PH * B.barSec, nP = Math.floor(E.length / PH), ph = [], p, s;
+    var end = function (q) { return Math.min(T.d - 0.05, B.bar0 + q * phSec); };
+    if (nP < 3) return { in: Math.max(0, B.bar0), out: end(nP || 1), phSec: phSec, peak: 50 };
+    for (p = 0; p < nP; p++) { var m = 0; for (var i = p * PH; i < (p + 1) * PH; i++) m += E[i]; ph.push(m / PH); }
+    if (len === 'full') {
+      var a = 0, b = nP;
+      while (a < nP - 3 && ph[a] < 12) a++;
+      while (b > a + 3 && ph[b - 1] < 12) b--;
+      return { in: B.bar0 + a * phSec, out: end(b), phSec: phSec, peak: Math.round(Math.max.apply(null, ph)) };
+    }
+    var L = Math.max(3, Math.min(nP, Math.round(len / phSec))), best = -1, bs = 0;
+    for (s = 0; s + L <= nP; s++) {
+      var sum = 0; for (p = s; p < s + L; p++) sum += ph[p];
+      var sc = sum / L + 0.15 * Math.max(0, ph[s + 1] - ph[s]);
+      if (sc > best + 0.5) { best = sc; bs = s; }
+    }
+    return { in: B.bar0 + bs * phSec, out: end(bs + L), phSec: phSec, peak: Math.round(best) };
+  }
+  /**
+   * How much energy each song brings, 0-1 against the others: hits a second, how hard the beat
+   * pulses, tempo, bass and brightness (the colour() numbers). Ranked, so 0.9 means busier than
+   * 90% of the songs in play.
+   */
+  function energies(pool) {
+    var W = [0.9, 0.6, 0.5, 0.3, 0.2], X = pool.map(function (T) { var f = T.f || []; return [f[7] || 0, f[9] || 0, T.bpm || 120, f[1] || 0, f[5] || 0]; });
+    var raw = X.map(function () { return 0; });
+    for (var d = 0; d < W.length; d++) {
+      var mu = 0, sd = 0, i;
+      for (i = 0; i < X.length; i++) mu += X[i][d]; mu /= X.length || 1;
+      for (i = 0; i < X.length; i++) sd += (X[i][d] - mu) * (X[i][d] - mu); sd = Math.sqrt(sd / (X.length || 1)) || 1;
+      for (i = 0; i < X.length; i++) raw[i] += W[d] * (X[i][d] - mu) / sd;
+    }
+    var idx = raw.map(function (v, i) { return i; }).sort(function (a, b) { return raw[a] - raw[b]; }), out = {};
+    idx.forEach(function (i, r) { out[pool[i].id] = pool.length > 1 ? r / (pool.length - 1) : 0.5; });
+    return out;
+  }
+  function moodOf(e, key) {
+    var minor = /minor/i.test(key || '');
+    return e >= 0.85 ? 'Peak time' : e >= 0.6 ? (minor ? 'Driving' : 'Uplifting') : e >= 0.35 ? (minor ? 'Dark groove' : 'Feel-good groove') : (minor ? 'Moody' : 'Chill');
+  }
+  /** How well b follows a: b is pitched to a's tempo (which moves its key too) when they are close enough. */
+  function fit(a, b) {
+    var rate = a.bpm / b.bpm, match = Math.abs(rate - 1) <= 0.08, shift = match ? 12 * Math.log2(rate) : 0;
+    var ca = camelotOf(a.key), cb = camelotOf(b.key), sb = Math.abs(shift) >= 0.5 ? camShift(cb, Math.round(shift)) : cb, rel = keyRel(ca, sb), de = (b.e || 0) - (a.e || 0);
+    var cost = (match ? 40 * Math.abs(rate - 1) : 6 + 10 * Math.min(0.5, Math.abs(Math.log2(rate)))) + (rel ? 0 : ca && sb ? 2.5 : 1)
+      + (family(a.genre) === family(b.genre) ? 0 : 0.8) + 3 * Math.max(0, Math.abs(de) - 0.25);
+    return { cost: cost, match: match, rate: rate, rel: rel, de: de };
+  }
+  /** The mix from a into b, and why. beats: how long the two play together. */
+  function mixFor(a, b, F) {
+    var gap = Math.round(Math.abs(a.bpm - b.bpm));
+    if (!F.match) return { type: 'echo', beats: 8, label: 'Echo out', why: gap + ' BPM apart is too far to beatmatch, so the AI echoes this one out and drops the next one in clean.' };
+    if (F.de < -0.3) return { type: 'filter', beats: 16, label: 'Filter out', why: 'Taking the energy down: this one fades out under a filter while the next one comes in.' };
+    if (F.de > 0.3) return { type: 'drop', beats: 8, label: 'Drop', why: 'Lifting the energy: the next song lands on the one.' };
+    if (!F.rel) return { type: 'swap', beats: 8, label: 'Quick swap', why: 'Their keys clash, so the AI keeps the overlap short and swaps the bass on the beat.' };
+    var pct = Math.abs(F.rate - 1) * 100;
+    return { type: 'blend', beats: pct > 4 ? 16 : 32, label: 'Long blend', why: (pct < 0.5 ? 'Same tempo' : pct.toFixed(1) + '% tempo apart') + ' and the keys fit (' + F.rel + '): a long blend with a bass swap halfway.' };
+  }
+  /** Where the energy should be at each point of the night (t from 0 to 1). */
+  function arc(t, vibe) {
+    if (vibe === 'chill') return 0.22 + 0.25 * Math.sin(Math.PI * t);
+    if (vibe === 'peak') return 0.7 + 0.22 * Math.min(1, t / 0.3);
+    return t < 0.7 ? 0.32 + 0.58 * (t / 0.7) : 0.9 - 0.25 * ((t - 0.7) / 0.3);
+  }
+  function setCost(o, vibe) {
+    var c = 0, n = o.length;
+    for (var i = 0; i < n; i++) { if (i) c += fit(o[i - 1], o[i]).cost; var d = (o[i].e || 0) - arc(n > 1 ? i / (n - 1) : 0.5, vibe); c += 5 * d * d; }
+    return c;
+  }
+  /** Best order: start from energy matched to the arc, then keep swapping and flipping while it helps. */
+  function orderSet(list, vibe) {
+    var n = list.length; if (n < 3) return list.slice().sort(function (a, b) { return a.e - b.e; });
+    var pos = []; for (var i = 0; i < n; i++) pos.push(i);
+    var at = pos.map(function (i) { return arc(i / (n - 1), vibe); }), byArc = pos.slice().sort(function (a, b) { return at[a] - at[b]; }), byE = list.slice().sort(function (a, b) { return a.e - b.e; });
+    var o = new Array(n); byArc.forEach(function (p, r) { o[p] = byE[r]; });
+    var best = setCost(o, vibe), better = true, guard = 0;
+    while (better && guard++ < 40) {
+      better = false;
+      for (var a = 0; a < n; a++) for (var b = a + 1; b < n; b++) {
+        var t = o.slice(), x = t[a]; t[a] = t[b]; t[b] = x;
+        var c = setCost(t, vibe); if (c < best - 1e-9) { o = t; best = c; better = true; }
+        var r = o.slice(0, a).concat(o.slice(a, b + 1).reverse(), o.slice(b + 1)), cr = setCost(r, vibe);
+        if (cr < best - 1e-9) { o = r; best = cr; better = true; }
+      }
+    }
+    return o;
+  }
+  /**
+   * The AI DJ's set. o.mine: your songs (all of them play, each once); o.lib: royalty-free songs it may
+   * use as fillers; o.vibe: 'party' (warm up, peak, come down a little), 'chill' or 'peak';
+   * o.len: seconds of each song to play (its best part) or 'full'; o.fillers: may add library songs where
+   * two of yours don't fit, or open with a calmer one; o.keep: keep your order; o.count: songs in a set
+   * made only from the library. Each song: { id, t, a, bpm, key, genre, d, f, peaks|energy, bar0, beat0 }.
+   */
+  function planSet(o) {
+    var mine = (o.mine || []).filter(function (T) { return T && T.d > 20 && T.bpm > 0; }), lib = (o.lib || []).filter(function (T) { return T && T.d > 20 && T.bpm > 0 && !mine.some(function (m) { return m.id === T.id; }); });
+    var vibe = o.vibe || 'party', len = o.len || 150, E = energies(mine.concat(lib));
+    var mk = function (T, filler) { var e = E[T.id] || 0.5; return Object.assign({}, T, { e: e, mood: moodOf(e, T.key), mine: !filler && mine.indexOf(T) >= 0, filler: !!filler }); };
+    var set;
+    if (mine.length) {
+      set = mine.map(function (T) { return mk(T, false); });
+      if (!o.keep) set = orderSet(set, vibe);
+      if (o.fillers !== false && lib.length) {
+        var pool = lib.map(function (T) { return mk(T, true); }), used = {}, room = Math.max(1, Math.ceil(set.length / 3));
+        var pickFor = function (a, b) {
+          var best = null, bc = Infinity;
+          // judged by its harder side: two smaller steps beat one big jump
+          pool.forEach(function (f) { if (used[f.id]) return; var x = fit(a, f).cost, y = fit(f, b).cost, c = Math.max(x, y) + 0.1 * Math.min(x, y); if (c < bc) { bc = c; best = f; } });
+          return best ? { f: best, c: bc } : null;
+        };
+        // where two of yours don't fit, a filler between them that fits both
+        var gaps = [];
+        for (var i = 0; i + 1 < set.length; i++) { var c0 = fit(set[i], set[i + 1]).cost; if (c0 > 4) gaps.push({ i: i, c: c0 }); }
+        gaps.sort(function (x, y) { return y.c - x.c; });
+        var add = [];
+        gaps.forEach(function (g) { if (add.length >= room) return; var p = pickFor(set[g.i], set[g.i + 1]); if (p && p.c + 1 < g.c) { used[p.f.id] = 1; add.push({ after: g.i, f: p.f }); } });
+        add.sort(function (x, y) { return y.after - x.after; }).forEach(function (x) { set.splice(x.after + 1, 0, x.f); });
+        // open calmer than your first song, the way a DJ warms a room up
+        if (vibe !== 'peak' && set[0].e > 0.55 && add.length < room) {
+          var op = null, oc = Infinity;
+          pool.forEach(function (f) { if (used[f.id] || f.e > set[0].e - 0.15) return; var c = fit(f, set[0]).cost; if (c < oc) { oc = c; op = f; } });
+          if (op && oc < 4) { used[op.id] = 1; set.unshift(op); }
+        }
+      }
+    } else {
+      // no songs of your own: a set from the library, picked along the arc
+      var n = Math.min(o.count || 10, lib.length), all = lib.map(function (T) { return mk(T, true); }), took = {};
+      set = [];
+      for (var k = 0; k < n; k++) {
+        var want = arc(n > 1 ? k / (n - 1) : 0.5, vibe), prev = set[set.length - 1], pick = null, pc = Infinity;
+        all.forEach(function (T) { if (took[T.id]) return; var c = 6 * Math.abs(T.e - want) + (prev ? 0.5 * fit(prev, T).cost : 0); if (c < pc) { pc = c; pick = T; } });
+        took[pick.id] = 1; set.push(pick);
+      }
+      set = orderSet(set, vibe);
+      set.forEach(function (T) { T.filler = false; });
+    }
+    var total = 0;
+    var items = set.map(function (T, i) {
+      var h = highlight(T, len), next = set[i + 1], F = next ? fit(T, next) : null, cm = camelotOf(T.key);
+      return { id: T.id, t: T.t, a: T.a, bpm: T.bpm, key: T.key || '', cam: cm ? cm[0] + cm[1] : '', e: Math.round(T.e * 100) / 100, mood: T.mood, genre: T.genre || '',
+        mine: !!T.mine, filler: !!T.filler, in: Math.round(h.in * 1000) / 1000, out: Math.round(h.out * 1000) / 1000, phSec: h.phSec, mix: next ? Object.assign(mixFor(T, next, F), { pitch: F.match ? Math.round((F.rate - 1) * 1000) / 10 : 0 }) : null };
+    });
+    items.forEach(function (it) { total += it.out - it.in - (it.mix ? it.mix.beats * 60 / it.bpm : 0); });
+    return { items: items, total: Math.round(total), fillers: items.filter(function (x) { return x.filler; }).length, vibe: vibe };
+  }
+
+  /** The mix from set item a into b (for a song added to a running set). */
+  function mixOf(a, b) { var F = fit(a, b); return Object.assign(mixFor(a, b, F), { pitch: F.match ? Math.round((F.rate - 1) * 1000) / 10 : 0 }); }
+
+  var API = { analyse: analyse, planSet: planSet, mixOf: mixOf, moodOf: moodOf, highlight: highlight, energies: energies, camelotOf: camelotOf, fit: fit, analyseBuffer: analyseBuffer, guessFeel: guessFeel, family: family, decode: decode, pack: pack, unpack: unpack, Voice: Voice, NOTES: NOTES, _tempo: tempo, _onsets: onsets, _key: key, _toMono: toMono };
   if (typeof module === 'object' && module && module.exports) module.exports = API;
   root.JBDJ = API;
 })(typeof window !== 'undefined' ? window : globalThis);
