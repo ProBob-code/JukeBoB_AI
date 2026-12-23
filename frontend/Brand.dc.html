@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JukeBoBs brand board</title>
 <script src="./support.js"></script>
 </head>
@@ -15,16 +16,68 @@ body{margin:0}
 a{color:#111010}a:hover{color:#7A3CFF}
 .wall-dark{background-color:#141214;background-image:url(/_blob/7529028e3c45507d10d8dec41b43fa1b);background-size:cover;background-position:30% 60%}
 .wall-yellow{background-color:#FFDE59;background-image:url(/_blob/462d7bb0dd4dc0b58d7f1fa3d0d6f114);background-size:900px auto}
+
+/* every screen size: phones, tablets, laptops, big screens */
+img,video{max-width:100%;height:auto}
+h1,h2,h3,p,li,th,td,dd,dt,blockquote{overflow-wrap:break-word}
+@media (max-width:760px){
+  [style*="max-width: 1280px; margin: 0 auto; padding: 1"],[style*="max-width: 1280px; margin: 0 auto; padding: 88px"],[style*="max-width: 1280px; margin: 0 auto; padding: 72px"]{padding-top:56px !important;padding-bottom:64px !important}
+  [style*="max-width: 1280px; margin: 0 auto; padding: 32px 32px"]{padding-bottom:56px !important}
+}
+@media (max-width:560px){
+  [style*="max-width: 1280px; margin: 0 auto;"]{padding-left:20px !important;padding-right:20px !important}
+  nav[aria-label="Main"]{padding-top:16px !important;padding-bottom:16px !important}
+  nav[aria-label="Main"] a[style*="padding: 12px 14px"]{padding:10px 8px !important}
+  header h1{font-size:clamp(32px,10.4vw,44px) !important}
+  /* tables with several columns: each row becomes a card, each cell labelled */
+  .t.stack{min-width:0 !important;display:block}
+  .t.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .t.stack tbody,.t.stack tr,.t.stack th,.t.stack td{display:block;width:auto !important}
+  .t.stack tr{border-bottom:3px solid #111010}
+  .t.stack tbody tr:last-child{border-bottom:0}
+  .t.stack th,.t.stack td{border-right:0 !important;border-bottom:0 !important;padding:10px 16px !important}
+  .t.stack th[scope="row"]{padding-top:14px !important}
+  .t.stack td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5A2BD6;margin-bottom:2px}
+}
+@media (max-width:360px){
+  header h1{font-size:30px !important}
+}
+
+.bb{width:100% !important;max-width:1440px;margin:0 auto;height:auto !important;min-height:100vh}
+@media (min-width:1200px){ .bb{min-height:960px} .bb-row{height:744px} }
+@media (max-width:1199px){
+  .bb{padding:40px !important}
+  .bb-row{flex-direction:column;height:auto !important}
+  .bb-top{flex-wrap:wrap;height:auto !important}
+  .bb-top>span{white-space:nowrap}
+  .bb-logo{width:auto !important;flex-direction:row !important;flex-wrap:wrap;justify-content:center}
+  .bb-logo>img:first-child{width:260px !important;height:260px !important}
+}
+@media (max-width:760px){
+  .bb{padding:20px !important;gap:24px !important}
+  .bb-top{flex-direction:column;align-items:flex-start !important;height:auto !important}
+  .bb-top h1{font-size:40px !important}
+  .bb-top h1 span{display:block;font-size:28px !important}
+  .bb-logo{flex-direction:column !important;padding:28px 20px !important}
+  .bb-logo>img:first-child{width:min(240px,70vw) !important;height:auto !important;aspect-ratio:1/1}
+  .bb-cols{grid-template-columns:repeat(3,minmax(0,1fr)) !important}
+  .bb-cols>div{height:110px !important}
+  .bb-type>div{flex-wrap:wrap}
+  .bb-type span[style*="54px"]{font-size:40px !important}
+  .bb-type span[style*="32px"]{font-size:26px !important}
+}
+@media (min-width:761px) and (max-width:900px){ .bb-cols{grid-template-columns:repeat(3,minmax(0,1fr)) !important} }
+@media (max-width:420px){ .bb-cols{grid-template-columns:repeat(2,minmax(0,1fr)) !important} }
 </style>
 </helmet>
-<div class="wall-yellow" style="width: 1440px; height: 960px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; font-family: 'Space Grotesk', system-ui, sans-serif; color: #111010; overflow: hidden">
-  <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; height: 72px">
+<div class="wall-yellow bb" style="width: 1440px; height: 960px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; font-family: 'Space Grotesk', system-ui, sans-serif; color: #111010; overflow: hidden">
+  <div class="bb-top" style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; height: 72px">
     <h1 style="margin: 0; font-family: 'Bowlby One', sans-serif; font-weight: 400; font-size: 60px; line-height: 1">JukeBoBs <span style="font-family: 'Permanent Marker', cursive; font-size: 40px; color: #7A3CFF">party rebrand</span></h1>
     <span style="font-size: 16px; font-weight: 700; background: #111010; color: #FFDE59; padding: 8px 16px; border-radius: 999px">Brand board · v1</span>
   </div>
 
-  <div style="display: flex; gap: 40px; height: 744px">
-    <div class="wall-dark" style="width: 520px; flex-shrink: 0; border: 4px solid #111010; border-radius: 28px; box-shadow: 10px 10px 0 #111010; box-sizing: border-box; padding: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px">
+  <div class="bb-row" style="display: flex; gap: 40px">
+    <div class="wall-dark bb-logo" style="width: 520px; flex-shrink: 0; border: 4px solid #111010; border-radius: 28px; box-shadow: 10px 10px 0 #111010; box-sizing: border-box; padding: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px">
       <img src="/_blob/3178a6170fb80d6f64ab0881eb03fa16" alt="JukeBoBs logo" style="width: 340px; height: 340px; object-fit: cover; border: 5px solid #111010; border-radius: 28px; transform: rotate(-4deg); box-shadow: 12px 12px 0 #FF2E88">
       <div style="display: flex; gap: 24px; align-items: center">
         <img src="/_blob/bcc8aa2c18d9162c5ffba3ae6528e88c" alt="JukeBoBs app icon" style="width: 96px; height: 96px; border: 4px solid #111010; border-radius: 22px; box-shadow: 6px 6px 0 #7A3CFF; transform: rotate(5deg)">
@@ -38,7 +91,7 @@ a{color:#111010}a:hover{color:#7A3CFF}
     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 32px">
       <div style="display: flex; flex-direction: column; gap: 12px">
         <span style="font-family: 'Permanent Marker', cursive; font-size: 20px">colours: straight off the logo, plus the clash</span>
-        <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px">
+        <div class="bb-cols" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px">
           <div style="height: 150px; background: #FFDE59; border: 4px solid #111010; border-radius: 18px; box-shadow: 5px 5px 0 #111010; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px"><b style="font-size: 15px">Logo Yellow</b><span style="font-size: 13px">#FFDE59</span></div>
           <div style="height: 150px; background: #111010; color: #FDF9F5; border: 4px solid #111010; border-radius: 18px; box-shadow: 5px 5px 0 #111010; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px"><b style="font-size: 15px">Spray Ink</b><span style="font-size: 13px">#111010</span></div>
           <div style="height: 150px; background: #FDF9F5; border: 4px solid #111010; border-radius: 18px; box-shadow: 5px 5px 0 #111010; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px"><b style="font-size: 15px">Bubble Cream</b><span style="font-size: 13px">#FDF9F5</span></div>
@@ -49,7 +102,7 @@ a{color:#111010}a:hover{color:#7A3CFF}
         <span style="font-size: 15px; line-height: 1.4">Violet is yellow's true complement. Ink text on yellow, pink and cyan; cream text on ink and violet.</span>
       </div>
 
-      <div style="background: #FDF9F5; border: 4px solid #111010; border-radius: 22px; box-shadow: 6px 6px 0 #111010; padding: 22px 26px; display: flex; flex-direction: column; gap: 10px">
+      <div class="bb-type" style="background: #FDF9F5; border: 4px solid #111010; border-radius: 22px; box-shadow: 6px 6px 0 #111010; padding: 22px 26px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px">
           <span style="font-family: 'Bowlby One', sans-serif; font-size: 54px; line-height: 1">TURN IT UP</span>
           <span style="font-size: 14px; font-weight: 700">Bowlby One · headlines</span>

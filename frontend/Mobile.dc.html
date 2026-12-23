@@ -18,6 +18,32 @@ a{color:#FFDE59}a:hover{color:#FDF9F5}
 .wall-dark{background-color:#141214;background-image:url(/_blob/7529028e3c45507d10d8dec41b43fa1b);background-size:cover;background-position:center}
 .jb-patch{background:url(/_blob/e77aeb3704217276da5f3b3a804391d5) center/100% 100% no-repeat}
 .wall-yellow{background-color:#FFDE59;background-image:url(/_blob/462d7bb0dd4dc0b58d7f1fa3d0d6f114);background-size:1100px auto;background-repeat:repeat}
+
+/* every screen size: phones, tablets, laptops, big screens */
+img,video{max-width:100%;height:auto}
+h1,h2,h3,p,li,th,td,dd,dt,blockquote{overflow-wrap:break-word}
+@media (max-width:760px){
+  [style*="max-width: 1280px; margin: 0 auto; padding: 1"],[style*="max-width: 1280px; margin: 0 auto; padding: 88px"],[style*="max-width: 1280px; margin: 0 auto; padding: 72px"]{padding-top:56px !important;padding-bottom:64px !important}
+  [style*="max-width: 1280px; margin: 0 auto; padding: 32px 32px"]{padding-bottom:56px !important}
+}
+@media (max-width:560px){
+  [style*="max-width: 1280px; margin: 0 auto;"]{padding-left:20px !important;padding-right:20px !important}
+  nav[aria-label="Main"]{padding-top:16px !important;padding-bottom:16px !important}
+  nav[aria-label="Main"] a[style*="padding: 12px 14px"]{padding:10px 8px !important}
+  header h1{font-size:clamp(32px,10.4vw,44px) !important}
+  /* tables with several columns: each row becomes a card, each cell labelled */
+  .t.stack{min-width:0 !important;display:block}
+  .t.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .t.stack tbody,.t.stack tr,.t.stack th,.t.stack td{display:block;width:auto !important}
+  .t.stack tr{border-bottom:3px solid #111010}
+  .t.stack tbody tr:last-child{border-bottom:0}
+  .t.stack th,.t.stack td{border-right:0 !important;border-bottom:0 !important;padding:10px 16px !important}
+  .t.stack th[scope="row"]{padding-top:14px !important}
+  .t.stack td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5A2BD6;margin-bottom:2px}
+}
+@media (max-width:360px){
+  header h1{font-size:30px !important}
+}
 </style>
 </helmet>
 <div style="width: 100%; min-width: 320px; overflow-x: hidden; font-family: 'Space Grotesk', system-ui, sans-serif; color: #FDF9F5; background: #111010; overflow-x: hidden">
