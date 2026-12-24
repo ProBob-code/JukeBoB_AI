@@ -3205,7 +3205,7 @@ class Component extends DCLogic {
     // the AI takes both decks: what's playing stops, the mixer goes flat
     ['A', 'B'].forEach(function (k) { var d = dj[k]; d.playing = false; d.wantPlay = false; self.djVoiceStop(k); self.djFlat(k); });
     dj.mixDur = 0; dj.echoOut = 0;
-    Object.assign(S, { on: true, i: 0, live: 'A', mix: null, glide: null, ride: null, waitNote: '', items: S.plan.items.map(function (x) { return Object.assign({}, x, { mix: x.mix ? Object.assign({}, x.mix) : null }); }) });
+    Object.assign(S, { on: true, i: 0, skip: -1, live: 'A', mix: null, glide: null, ride: null, waitNote: '', items: S.plan.items.map(function (x) { return Object.assign({}, x, { mix: x.mix ? Object.assign({}, x.mix) : null }); }) });
     var first = S.items[0];
     this.djLoad('A', first.id, true); dj.A.pos = first.in * this.djTempo(first.id) / 60;
     this.djXf('A');
@@ -3268,8 +3268,9 @@ class Component extends DCLogic {
     if (ended) { if (o.ready) this.djSetCut(nx); return; }
     if (!d.playing || secs > 0.3) return; // paused: the AI waits for you
     if (!o.ready) {
-      // still loading: this song plays a phrase longer while it can
-      if (cur.out + cur.phSec <= (this._djT[cur.id] || {}).d - 0.05) { cur.out += cur.phSec; if (S.waitNote !== nx.id) { S.waitNote = nx.id; this.toast(nx.t + ' is still loading, so ' + cur.t + ' plays a little longer.'); } }
+      // still loading: this song plays a phrase longer while it can (after a skip, a bar at a time: it goes as soon as the next one is ready)
+      var ext = S.skip === S.i ? 240 / t0 : cur.phSec;
+      if (cur.out + ext <= (this._djT[cur.id] || {}).d - 0.05) { cur.out += ext; if (S.waitNote !== nx.id) { S.waitNote = nx.id; this.toast(nx.t + ' is still loading, so ' + cur.t + ' plays a little longer.'); } }
       return;
     }
     this.djSetMixStart(cur, nx, startB, outB);
@@ -3320,6 +3321,8 @@ class Component extends DCLogic {
     // blend, swap or filter: both play in time; the crossfader moves over, the bass swaps halfway
     this.djXf(side(q));
     if (q >= 0.5 && !M.swapped) { M.swapped = true; o.lo = 0; d.lo = -24; this.djApply(O); this.djApply(L); }
+    // past halfway, with the bass swapped, the next song is the one playing (the last one fades out under it)
+    if (q >= 0.5 && !M.landed) { M.landed = true; S.i++; S.live = O; this.djTouch(); }
     if (M.type === 'filter') { d.filter = -Math.round(q * 85); this.djApply(L); }
     if (q >= 1 || !d.playing) this.djSetMixEnd();
   }
@@ -3335,12 +3338,19 @@ class Component extends DCLogic {
   djSetSkip() {
     var dj = this.dj, S = dj.set; if (!S || !S.on) return;
     if (S.mix && !S.mix.landed) { this.toast('Already mixing into the next song.'); return; }
+    // the last song is still fading out under this one: finish that now, so its deck is free for the next song
+    if (S.mix) this.djSetMixEnd();
     var cur = S.items[S.i], nx = S.items[S.i + 1], d = dj[S.live], T = this._djT[cur.id] || {}, t0 = this.djTempo(cur.id);
     if (!nx) { cur.out = Math.min(T.d - 0.05, (d.pos + 16) * 60 / t0); this.toast('Fading out the last song.'); return; }
-    // on the next bar, with a short mix (a mix with a tempo ride gets 4 bars to ride)
+    // on the next bar, with a short mix. A mix that needs a tempo ride would take 4 more bars to ride:
+    // a skip echoes out instead, so the next song is in within a few seconds
+    if (cur.mix.ride) cur.mix = Object.assign({}, cur.mix, { type: 'echo', beats: 4, label: 'Echo out', ride: 0, pitch: 0, why: 'You skipped: this one echoes out and the next one drops in on the bar.' });
     var b0 = (T.bar0 != null ? T.bar0 : T.beat0 || 0) * t0 / 60, nb = b0 + Math.ceil((d.pos + 2 + (cur.mix.ride ? 16 : 0) - b0) / 4) * 4;
-    S.ride = null;
+    S.ride = null; S.skip = S.i;
     cur.mix.beats = Math.min(cur.mix.beats, cur.mix.type === 'echo' || cur.mix.type === 'drop' ? 4 : 8); cur.out = Math.min(T.d - 0.05, (nb + cur.mix.beats) * 60 / t0);
+    // the next song goes on the other deck now, so it's ready by the next bar
+    var oK = S.live === 'A' ? 'B' : 'A', od = dj[oK];
+    if (od.empty || od.sid !== nx.id) { if (od.playing) { od.playing = false; this.djVoiceStop(oK); } this.djLoad(oK, nx.id, true); this.djFlat(oK); od.pos = nx.in * this.djTempo(nx.id) / 60; }
     this.toast(dj[S.live === 'A' ? 'B' : 'A'].ready && dj[S.live === 'A' ? 'B' : 'A'].sid === nx.id ? 'Mixing into ' + nx.t + ' on the next bar.' : nx.t + ' is loading: the mix starts as soon as it\'s ready.');
   }
   djSetLonger() {
