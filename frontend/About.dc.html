@@ -20,6 +20,48 @@ a{color:#5A2BD6}a:hover{color:#111010}
 .t{border-collapse:separate;border-spacing:0;overflow:clip}
 .t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
 
+
+/* every screen size: phones, tablets, laptops, big screens */
+img,video{max-width:100%;height:auto}
+h1,h2,h3,p,li,th,td,dd,dt,blockquote{overflow-wrap:break-word}
+@media (max-width:760px){
+  [style*="max-width: 1280px; margin: 0 auto; padding: 1"],[style*="max-width: 1280px; margin: 0 auto; padding: 88px"],[style*="max-width: 1280px; margin: 0 auto; padding: 72px"]{padding-top:56px !important;padding-bottom:64px !important}
+  [style*="max-width: 1280px; margin: 0 auto; padding: 32px 32px"]{padding-bottom:56px !important}
+}
+@media (max-width:560px){
+  [style*="max-width: 1280px; margin: 0 auto;"]{padding-left:20px !important;padding-right:20px !important}
+  nav[aria-label="Main"]{padding-top:16px !important;padding-bottom:16px !important}
+  nav[aria-label="Main"] a[style*="padding: 12px 14px"]{padding:10px 8px !important}
+  header h1{font-size:clamp(32px,10.4vw,44px) !important}
+  /* tables with several columns: each row becomes a card, each cell labelled */
+  .t.stack{min-width:0 !important;display:block}
+  .t.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .t.stack tbody,.t.stack tr,.t.stack th,.t.stack td{display:block;width:auto !important}
+  .t.stack tr{border-bottom:3px solid #111010}
+  .t.stack tbody tr:last-child{border-bottom:0}
+  .t.stack th,.t.stack td{border-right:0 !important;border-bottom:0 !important;padding:10px 16px !important}
+  .t.stack th[scope="row"]{padding-top:14px !important}
+  .t.stack td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5A2BD6;margin-bottom:2px}
+}
+@media (max-width:360px){
+  header h1{font-size:30px !important}
+}
+
+@media (max-width:900px){
+  .ab-founder{grid-template-columns:minmax(0,1fr) !important;gap:32px !important}
+  .ab-founder>.ab-side{position:static !important;max-width:420px}
+  .ab-why{grid-template-columns:minmax(0,1fr) !important;gap:24px !important}
+  .ab-pillars{grid-template-columns:minmax(0,1fr) !important}
+}
+@media (max-width:560px){
+  .ab-main{gap:56px !important}
+  .ab-side{max-width:none}
+  .ab-bob{font-size:clamp(56px,19vw,96px) !important;padding:4px 18px !important}
+  .ab-creds{grid-template-columns:minmax(0,1fr) !important}
+  .ab-founder h2{font-size:clamp(28px,8.6vw,40px) !important}
+  .ab-why,.ab-cta{padding:28px 22px !important}
+  .ab-main h2{font-size:clamp(26px,7.6vw,36px) !important}
+}
 </style>
 </helmet>
 <div style="font-family: 'Space Grotesk', system-ui, sans-serif; color: #111010; background: #FDF9F5; min-width: 0; overflow-x: hidden">
@@ -44,11 +86,11 @@ a{color:#5A2BD6}a:hover{color:#111010}
       <p style="margin: 0; font-size: 20px; line-height: 1.55; color: #E6E0D6; max-width: 760px">JukeBoBs hands the playlist to the crowd. Guests request, vote and react. When a song really matters they bid for it, and they pay only if it plays. Hosts, from DJs to bands, get paid the moment they cash out.</p>
     </div>
   </header>
-  <main style="max-width: 1280px; margin: 0 auto; padding: 88px 32px 112px; display: flex; flex-direction: column; gap: 88px">
-    <section aria-labelledby="founder" style="display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start">
-      <div style="display: flex; flex-direction: column; gap: 18px; position: sticky; top: 24px">
+  <main class="ab-main" style="max-width: 1280px; margin: 0 auto; padding: 88px 32px 112px; display: flex; flex-direction: column; gap: 88px">
+    <section aria-labelledby="founder" class="ab-founder" style="display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start">
+      <div class="ab-side" style="display: flex; flex-direction: column; gap: 18px; position: sticky; top: 24px">
         <div aria-hidden="true" class="wall-yellow" style="aspect-ratio: 1 / 1; border: 4px solid #111010; border-radius: 28px; box-shadow: 8px 8px 0 #FF2E88; display: flex; align-items: center; justify-content: center; transform: rotate(-2deg)">
-          <span style="font-family: 'Bowlby One', sans-serif; font-size: 120px; color: #111010; background: #FDF9F5; border: 4px solid #111010; border-radius: 28px; padding: 6px 30px; transform: rotate(-6deg); box-shadow: 6px 6px 0 #111010">BOB</span>
+          <span class="ab-bob" style="font-family: 'Bowlby One', sans-serif; font-size: 120px; color: #111010; background: #FDF9F5; border: 4px solid #111010; border-radius: 28px; padding: 6px 30px; transform: rotate(-6deg); box-shadow: 6px 6px 0 #111010">BOB</span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 10px">
           <a href="https://github.com/ProBob-code" target="_blank" rel="noopener" style="background: #111010; color: #FDF9F5; text-decoration: none; font-weight: 700; padding: 12px 20px; border: 3px solid #111010; border-radius: 999px">GitHub ↗</a>
@@ -61,7 +103,7 @@ a{color:#5A2BD6}a:hover{color:#111010}
         <p style="margin: 0; font-size: 19px; line-height: 1.6">BOB is a Senior AI Specialist based in Bengaluru. His work spans generative AI, large language models, agentic AI, computer vision, NLP and MLOps: the kind of systems that listen, understand and act.</p>
         <p style="margin: 0; font-size: 19px; line-height: 1.6">He is also an award-winning pianist with more than 20 years at the keys. JukeBoBs is where the two meet. The AI hears what the host actually plays, whether it's a DJ track, a live cover or an instrument, and the crowd decides what comes next.</p>
         <p style="margin: 0; font-size: 19px; line-height: 1.6">Before JukeBoBs, BOB founded <a href="https://classorbit.co" target="_blank" rel="noopener">ClassOrbit</a>, an AI prompt studio for educators, launched in July 2026.</p>
-        <ul style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+        <ul class="ab-creds" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
           <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; padding: 20px; box-shadow: 5px 5px 0 #FFDE59"><b style="display: block; font-size: 17px">PGDM in AI &amp; ML</b><span style="font-size: 15px">BITS Pilani</span></li>
           <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; padding: 20px; box-shadow: 5px 5px 0 #2EE6FF"><b style="display: block; font-size: 17px">Board of Studies member</b><span style="font-size: 15px">Mount Carmel College Autonomous, Bengaluru</span></li>
           <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; padding: 20px; box-shadow: 5px 5px 0 #A3E635"><b style="display: block; font-size: 17px">Founder, ClassOrbit</b><span style="font-size: 15px">AI prompt studio for educators</span></li>
@@ -69,13 +111,13 @@ a{color:#5A2BD6}a:hover{color:#111010}
         </ul>
       </div>
     </section>
-    <section aria-labelledby="why" class="wall-dark" style="background-image: linear-gradient(rgba(17,16,16,.78), rgba(17,16,16,.78)), url(/_blob/7529028e3c45507d10d8dec41b43fa1b); border: 4px solid #111010; border-radius: 28px; box-shadow: 8px 8px 0 #FFDE59; padding: 56px; color: #FDF9F5; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px">
+    <section aria-labelledby="why" class="wall-dark ab-why" style="background-image: linear-gradient(rgba(17,16,16,.78), rgba(17,16,16,.78)), url(/_blob/7529028e3c45507d10d8dec41b43fa1b); border: 4px solid #111010; border-radius: 28px; box-shadow: 8px 8px 0 #FFDE59; padding: 56px; color: #FDF9F5; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px">
       <div style="display: flex; flex-direction: column; gap: 16px"><h2 id="why" style="font-family: 'Bowlby One', sans-serif; font-size: 36px; line-height: 1.1; margin: 0; color: #FFDE59">Why we built it</h2><p style="margin: 0; font-size: 18px; line-height: 1.6; color: #E6E0D6">At most parties one person holds the aux and everyone else hopes. Requests get lost, the loudest friend wins, and the DJ or band rarely sees anything for playing what the room asked for.</p></div>
       <div style="display: flex; flex-direction: column; gap: 16px; justify-content: flex-end"><p style="margin: 0; font-size: 18px; line-height: 1.6; color: #E6E0D6">JukeBoBs fixes both sides. The crowd gets a fair, visible queue and a way to say "this one, now". The host gets the crowd's feedback live, credibility that grows with every party, and real money paid out instantly.</p></div>
     </section>
     <section aria-labelledby="promise" style="display: flex; flex-direction: column; gap: 28px">
       <h2 id="promise" style="font-family: 'Bowlby One', sans-serif; font-size: 36px; line-height: 1.1; margin: 0">What we promise</h2>
-      <ul style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
+      <ul class="ab-pillars" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
         <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; box-shadow: 6px 6px 0 #FFDE59"><b style="font-family: 'Bowlby One', sans-serif; font-size: 22px">The crowd decides</b><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.55">Requests from YouTube Music, votes and reactions run the list. Not the loudest person in the room.</p></li>
         <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; box-shadow: 6px 6px 0 #FF2E88"><b style="font-family: 'Bowlby One', sans-serif; font-size: 22px">No play, no charge</b><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.55">A bid is only spent after the AI hears 30 seconds of the song. Otherwise the coins go straight back.</p></li>
         <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; box-shadow: 6px 6px 0 #2EE6FF"><b style="font-family: 'Bowlby One', sans-serif; font-size: 22px">Hosts paid instantly</b><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.55">Every payout is checked against the AI log, then sent to the host's UPI with no waiting.</p></li>
@@ -84,7 +126,7 @@ a{color:#5A2BD6}a:hover{color:#111010}
         <li style="background: #FFFFFF; border: 3px solid #111010; border-radius: 20px; box-shadow: 6px 6px 0 #111010; padding: 28px; box-shadow: 6px 6px 0 #FF6A1A"><b style="font-family: 'Bowlby One', sans-serif; font-size: 22px">Juke box + BOB</b><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.55">That's the name. A jukebox the whole room plays, made loud in Bengaluru.</p></li>
       </ul>
     </section>
-    <section class="wall-yellow" style="border: 4px solid #111010; border-radius: 28px; box-shadow: 8px 8px 0 #111010; padding: 48px 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px">
+    <section class="wall-yellow ab-cta" style="border: 4px solid #111010; border-radius: 28px; box-shadow: 8px 8px 0 #111010; padding: 48px 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px">
       <h2 style="font-family: 'Bowlby One', sans-serif; font-size: 36px; line-height: 1.1; margin: 0; color: #111010">Ready to let the crowd play?</h2>
       <div style="display: flex; flex-wrap: wrap; gap: 12px"><a href="app.html?go=join" style="background: #FF2E88; color: #111010; text-decoration: none; font-weight: 700; padding: 16px 26px; border: 3px solid #111010; border-radius: 999px; box-shadow: 4px 4px 0 #111010; font-size: 17px">Join a party</a><a href="PartyJukebox.dc.html" style="background: #FDF9F5; color: #111010; text-decoration: none; font-weight: 700; padding: 16px 26px; border: 3px solid #111010; border-radius: 999px; box-shadow: 4px 4px 0 #111010; font-size: 17px">Host one</a></div>
     </section>
