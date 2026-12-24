@@ -507,23 +507,41 @@
     var minor = /minor/i.test(key || '');
     return e >= 0.85 ? 'Peak time' : e >= 0.6 ? (minor ? 'Driving' : 'Uplifting') : e >= 0.35 ? (minor ? 'Dark groove' : 'Feel-good groove') : (minor ? 'Moody' : 'Chill');
   }
-  /** How well b follows a: b is pitched to a's tempo (which moves its key too) when they are close enough. */
+  /**
+   * How well b follows a: b is pitched to a's tempo (which moves its key too) when they are close enough.
+   * ka, kb: the two keys as the badges show them; kn: b's key at a's tempo (kb when it doesn't move).
+   */
   function fit(a, b) {
     var rate = a.bpm / b.bpm, match = Math.abs(rate - 1) <= 0.08, shift = match ? 12 * Math.log2(rate) : 0;
     var ca = camelotOf(a.key), cb = camelotOf(b.key), sb = Math.abs(shift) >= 0.5 ? camShift(cb, Math.round(shift)) : cb, rel = keyRel(ca, sb), de = (b.e || 0) - (a.e || 0);
     var cost = (match ? 40 * Math.abs(rate - 1) : 6 + 10 * Math.min(0.5, Math.abs(Math.log2(rate)))) + (rel ? 0 : ca && sb ? 2.5 : 1)
       + (family(a.genre) === family(b.genre) ? 0 : 0.8) + 3 * Math.max(0, Math.abs(de) - 0.25);
-    return { cost: cost, match: match, rate: rate, rel: rel, de: de };
+    var cs = function (c) { return c ? c[0] + c[1] : ''; };
+    return { cost: cost, match: match, rate: rate, rel: rel, de: de, ka: cs(ca), kb: cs(cb), kn: cs(sb) };
+  }
+  /**
+   * What the keys do in a mix from a into b, in the badges' own terms: b's key at a's tempo when the
+   * speed change moves it, then how that sits with a's key.
+   */
+  function keyWhy(a, b, F) {
+    if (!F.ka || !F.kb) return '';
+    var pct = Math.abs(F.rate - 1) * 100, moved = F.kn !== F.kb;
+    var at = moved ? (b.t || 'The next song') + ' plays ' + pct.toFixed(1) + '% ' + (F.rate > 1 ? 'faster' : 'slower') + ' to match, which moves it from ' + F.kb + ' to ' + F.kn + '. ' : '';
+    var how = F.rel === 'same key' ? (moved ? 'That is ' + F.ka + ', the same key' : 'Both are in ' + F.ka + ', the same key')
+      : F.rel === 'next door on the wheel' ? F.ka + ' and ' + F.kn + ' are next door on the wheel'
+      : F.rel ? F.ka + ' and ' + F.kn + ' are the ' + F.rel + ' of each other'
+      : F.ka + ' and ' + F.kn + ' clash';
+    return at + how;
   }
   /** The mix from a into b, and why. beats: how long the two play together. */
   function mixFor(a, b, F) {
-    var gap = Math.round(Math.abs(a.bpm - b.bpm));
+    var gap = Math.round(Math.abs(a.bpm - b.bpm)), kw = keyWhy(a, b, F);
     if (!F.match) return { type: 'echo', beats: 8, label: 'Echo out', why: gap + ' BPM apart is too far to beatmatch, so the AI echoes this one out and drops the next one in clean.' };
     if (F.de < -0.3) return { type: 'filter', beats: 16, label: 'Filter out', why: 'Taking the energy down: this one fades out under a filter while the next one comes in.' };
     if (F.de > 0.3) return { type: 'drop', beats: 8, label: 'Drop', why: 'Lifting the energy: the next song lands on the one.' };
-    if (!F.rel) return { type: 'swap', beats: 8, label: 'Quick swap', why: 'Their keys clash, so the AI keeps the overlap short and swaps the bass on the beat.' };
+    if (!F.rel) return { type: 'swap', beats: 8, label: 'Quick swap', why: (kw ? kw + ', so the AI' : 'Their keys clash, so the AI') + ' keeps the overlap short and swaps the bass on the beat.' };
     var pct = Math.abs(F.rate - 1) * 100;
-    return { type: 'blend', beats: pct > 4 ? 16 : 32, label: 'Long blend', why: (pct < 0.5 ? 'Same tempo' : pct.toFixed(1) + '% tempo apart') + ' and the keys fit (' + F.rel + '): a long blend with a bass swap halfway.' };
+    return { type: 'blend', beats: pct > 4 ? 16 : 32, label: 'Long blend', why: (F.kn !== F.kb ? '' : (pct < 0.5 ? 'Same tempo' : pct.toFixed(1) + '% tempo apart') + '. ') + kw + ', so the keys fit: a long blend with a bass swap halfway.' };
   }
   /** Where the energy should be at each point of the night (t from 0 to 1). */
   function arc(t, vibe) {
@@ -531,24 +549,40 @@
     if (vibe === 'peak') return 0.7 + 0.22 * Math.min(1, t / 0.3);
     return t < 0.7 ? 0.32 + 0.58 * (t / 0.7) : 0.9 - 0.25 * ((t - 0.7) / 0.3);
   }
-  function setCost(o, vibe) {
+  /**
+   * The shape of the night for your own songs: where each one sits from calmest (0) to busiest (1)
+   * among the songs in the set. You bring the songs, so the shape is in their order:
+   * party builds up to the busiest about three quarters in, then comes down a little (with four
+   * songs or fewer there's no room to come down: it builds to the end);
+   * chill opens on the calmest and winds down at the end, the busiest one in the middle;
+   * peak opens and closes on the busiest, the calmer ones in the middle as a breather.
+   */
+  function shapeAt(t, vibe, n) {
+    if (vibe === 'chill') return 0.9 * Math.sin(Math.PI * t) + 0.25 * t;
+    if (vibe === 'peak') return 1 - 0.85 * Math.sin(Math.PI * t);
+    return n <= 4 ? t : t <= 0.75 ? t / 0.75 : 1 - 1.6 * (t - 0.75);
+  }
+  var SHAPE_W = 30; // how much the shape counts against smooth mixes (one tempo jump costs about 6 to 11)
+  function setCost(o, vibe, rank) {
     var c = 0, n = o.length;
-    for (var i = 0; i < n; i++) { if (i) c += fit(o[i - 1], o[i]).cost; var d = (o[i].e || 0) - arc(n > 1 ? i / (n - 1) : 0.5, vibe); c += 5 * d * d; }
+    for (var i = 0; i < n; i++) { if (i) c += fit(o[i - 1], o[i]).cost; var d = rank[o[i].id] - shapeAt(n > 1 ? i / (n - 1) : 0.5, vibe, n); c += SHAPE_W * d * d; }
     return c;
   }
-  /** Best order: start from energy matched to the arc, then keep swapping and flipping while it helps. */
+  /** Best order: start from energy matched to the shape, then keep swapping and flipping while it helps. */
   function orderSet(list, vibe) {
-    var n = list.length; if (n < 3) return list.slice().sort(function (a, b) { return a.e - b.e; });
+    var n = list.length, byE = list.slice().sort(function (a, b) { return a.e - b.e; });
+    if (n < 3) return vibe === 'peak' ? byE.reverse() : byE;
+    var rank = {}; byE.forEach(function (T, r) { rank[T.id] = r / (n - 1); });
     var pos = []; for (var i = 0; i < n; i++) pos.push(i);
-    var at = pos.map(function (i) { return arc(i / (n - 1), vibe); }), byArc = pos.slice().sort(function (a, b) { return at[a] - at[b]; }), byE = list.slice().sort(function (a, b) { return a.e - b.e; });
+    var at = pos.map(function (i) { return shapeAt(i / (n - 1), vibe, n); }), byArc = pos.slice().sort(function (a, b) { return at[a] - at[b]; });
     var o = new Array(n); byArc.forEach(function (p, r) { o[p] = byE[r]; });
-    var best = setCost(o, vibe), better = true, guard = 0;
+    var best = setCost(o, vibe, rank), better = true, guard = 0;
     while (better && guard++ < 40) {
       better = false;
       for (var a = 0; a < n; a++) for (var b = a + 1; b < n; b++) {
         var t = o.slice(), x = t[a]; t[a] = t[b]; t[b] = x;
-        var c = setCost(t, vibe); if (c < best - 1e-9) { o = t; best = c; better = true; }
-        var r = o.slice(0, a).concat(o.slice(a, b + 1).reverse(), o.slice(b + 1)), cr = setCost(r, vibe);
+        var c = setCost(t, vibe, rank); if (c < best - 1e-9) { o = t; best = c; better = true; }
+        var r = o.slice(0, a).concat(o.slice(a, b + 1).reverse(), o.slice(b + 1)), cr = setCost(r, vibe, rank);
         if (cr < best - 1e-9) { o = r; best = cr; better = true; }
       }
     }
@@ -571,10 +605,12 @@
       if (!o.keep) set = orderSet(set, vibe);
       if (o.fillers !== false && lib.length) {
         var pool = lib.map(function (T) { return mk(T, true); }), used = {}, room = Math.max(1, Math.ceil(set.length / 3));
+        // a filler fits the night: never a peak-time track in a chill set, never a calm one in a peak set
+        var suits = function (f) { return vibe === 'chill' ? f.e <= 0.6 : vibe === 'peak' ? f.e >= 0.45 : true; };
         var pickFor = function (a, b) {
           var best = null, bc = Infinity;
           // judged by its harder side: two smaller steps beat one big jump
-          pool.forEach(function (f) { if (used[f.id]) return; var x = fit(a, f).cost, y = fit(f, b).cost, c = Math.max(x, y) + 0.1 * Math.min(x, y); if (c < bc) { bc = c; best = f; } });
+          pool.forEach(function (f) { if (used[f.id] || !suits(f)) return; var x = fit(a, f).cost, y = fit(f, b).cost, c = Math.max(x, y) + 0.1 * Math.min(x, y); if (c < bc) { bc = c; best = f; } });
           return best ? { f: best, c: bc } : null;
         };
         // where two of yours don't fit, a filler between them that fits both
@@ -587,7 +623,7 @@
         // open calmer than your first song, the way a DJ warms a room up
         if (vibe !== 'peak' && set[0].e > 0.55 && add.length < room) {
           var op = null, oc = Infinity;
-          pool.forEach(function (f) { if (used[f.id] || f.e > set[0].e - 0.15) return; var c = fit(f, set[0]).cost; if (c < oc) { oc = c; op = f; } });
+          pool.forEach(function (f) { if (used[f.id] || !suits(f) || f.e > set[0].e - 0.15) return; var c = fit(f, set[0]).cost; if (c < oc) { oc = c; op = f; } });
           if (op && oc < 4) { used[op.id] = 1; set.unshift(op); }
         }
       }
@@ -610,7 +646,24 @@
         mine: !!T.mine, filler: !!T.filler, in: Math.round(h.in * 1000) / 1000, out: Math.round(h.out * 1000) / 1000, phSec: h.phSec, mix: next ? Object.assign(mixFor(T, next, F), { pitch: F.match ? Math.round((F.rate - 1) * 1000) / 10 : 0 }) : null };
     });
     items.forEach(function (it) { total += it.out - it.in - (it.mix ? it.mix.beats * 60 / it.bpm : 0); });
-    return { items: items, total: Math.round(total), fillers: items.filter(function (x) { return x.filler; }).length, vibe: vibe };
+    return { items: items, total: Math.round(total), fillers: items.filter(function (x) { return x.filler; }).length, vibe: vibe, shape: shapeLine(items, vibe) };
+  }
+  /** What the set it built does, in a line (so the summary says what this set does, not what the choice hoped for). */
+  function shapeLine(items, vibe) {
+    var n = items.length; if (!n) return '';
+    if (n === 1) return 'one song';
+    var e = items.map(function (x) { return x.e; }), sorted = e.slice().sort(function (x, y) { return x - y; }), half = sorted[(n - 1) >> 1];
+    var top = e.indexOf(sorted[n - 1]), low = e.indexOf(sorted[0]), first = items[0], last = items[n - 1], mid = function (i) { return i > 0 && i < n - 1; };
+    if (vibe === 'chill') {
+      if (!(e[0] <= half)) return 'keeps it as calm as these songs allow';
+      return 'starts calm with ' + first.t + (e[n - 1] <= half ? ', winds down with ' + last.t : '') + (mid(top) ? ', and ' + items[top].t + ' is the high point in the middle' : '');
+    }
+    if (vibe === 'peak') {
+      var big0 = e[0] >= half, big1 = e[n - 1] >= half;
+      if (!big0 && !big1) return 'stays as high as these songs allow';
+      return (big0 ? 'opens big with ' + first.t : 'builds quickly') + (big1 ? ', ends big with ' + last.t : '') + (mid(low) ? ', and takes a breather with ' + items[low].t + ' in the middle' : '');
+    }
+    return top === n - 1 ? 'builds up all the way to ' + last.t : 'builds up to ' + items[top].t + ', then comes down a little to finish on ' + last.t;
   }
 
   /** The mix from set item a into b (for a song added to a running set). */

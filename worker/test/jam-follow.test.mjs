@@ -43,6 +43,24 @@ export function player(secs, bpmAt, seed) {
   return { x, beats };
 }
 
+/** A picked riff: soft-attack chord tones on every beat, the first of each bar louder, no upstrokes. */
+export function picked(secs, bpmAt, seed) {
+  const rnd = rng(seed), x = new Float32Array(Math.ceil(secs * SR)), beats = [];
+  const chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+  let t = 0.3, b = 0;
+  while (t < secs - 0.5) {
+    const at = t + (rnd() - 0.5) * 0.02, P = 60 / bpmAt(t), i0 = Math.round(at * SR), acc = b % 4 ? 0.6 : 1, ch = chords[Math.floor(b / 4) % 4];
+    beats.push(at);
+    for (let i = 0; i < P * SR * 0.95 && i0 + i < x.length; i++) {
+      const s = i / SR; let v = 0;
+      ch.forEach((m, k) => { const f = 440 * Math.pow(2, (m - 69) / 12), d = s - k * 0.012; if (d > 0) v += (Math.sin(2 * Math.PI * f * d) + 0.4 * Math.sin(4 * Math.PI * f * d)) * Math.exp(-d * 5); });
+      x[i0 + i] += 0.22 * acc * v;
+    }
+    t += P; b++;
+  }
+  return { x, beats };
+}
+
 function kick(out, t, amp) {
   const i0 = Math.round(t * SR);
   for (let i = 0; i < SR * 0.25 && i0 + i < out.length; i++) { const s = i / SR; if (i0 + i >= 0) out[i0 + i] += amp * Math.sin(2 * Math.PI * (48 + 110 * Math.exp(-s * 30)) * s) * Math.exp(-s * 13); }
@@ -57,9 +75,9 @@ function hat(out, t, amp, rnd) {
  * next beat (off by `startErr` seconds and `bpmErr`), then only the Follower steers it.
  * echo: how loud the beat comes back into the mic, against the player.
  */
-export function run({ secs, bpmAt, start = 6, startErr = 0.07, bpmErr = 0.02, echo = 0.6, follow = true, seed = 3, tune }) {
+export function run({ secs, bpmAt, start = 6, startErr = 0.07, bpmErr = 0.02, echo = 0.6, follow = true, seed = 3, tune, play = player }) {
   const outLat = 0.06, inLat = 0.04, rnd = rng(seed + 7);
-  const P0 = player(secs, bpmAt, seed), n = P0.x.length, beat = new Float32Array(n + SR), marks = new Float32Array(n + SR);
+  const P0 = play(secs, bpmAt, seed), n = P0.x.length, beat = new Float32Array(n + SR), marks = new Float32Array(n + SR);
   const F = new J.Follower(SR, { bpm: bpmAt(start) * (1 + bpmErr), lagHint: outLat + inLat, tune });
   // first beat of ours: the player's first beat after `start`, heard `startErr` late
   const pb = P0.beats.find(t => t > start + 0.2);
@@ -157,4 +175,25 @@ test('lock-on: from 12 seconds of playing, JAM knows when the next beat comes an
   for (const r of a.progression) { if (pos < r.beats) { chord = r; break; } pos -= r.beats; }
   const roots = [4, 9, 2, 7], want = roots[Math.floor(k / 4) % 4];
   assert.equal(chord.root, want, 'chord root ' + J.NOTE_NAMES[chord.root] + ' where the player is on ' + J.NOTE_NAMES[want]);
+});
+
+test('a steady player keeps a steady beat: no swinging while they hold a tempo', (t) => {
+  const jump = t => t < 20 ? 100 : 112;
+  let worst = 0, at = '';
+  for (const seed of [31, 32, 33]) for (const echo of [0, 0.6]) {
+    const r = run({ secs: 46, bpmAt: jump, echo, seed, play: picked, bpmErr: 0 });
+    for (const x of r.log) {
+      if ((x.t > 12 && x.t < 20) || x.t > 30) { const d = Math.abs(x.bpm - jump(x.t)); if (d > worst) { worst = d; at = 'seed ' + seed + ', echo ' + echo + ', ' + x.t.toFixed(1) + ' s'; } }
+    }
+  }
+  t.diagnostic('furthest from the player while they hold a tempo: ' + worst.toFixed(1) + ' BPM (' + at + ')');
+  assert.ok(worst < 3, 'stays within 3 BPM of a steady player: ' + worst.toFixed(1) + ' BPM at ' + at);
+});
+
+test('joined at the wrong tempo: the beat comes back to the player within a few seconds', () => {
+  for (const [err, seed] of [[0.13, 41], [-0.1, 42]]) {
+    const r = run({ secs: 30, bpmAt: () => 100, echo: 0.6, seed, play: picked, bpmErr: err });
+    const back = r.log.find((x, i) => r.log.slice(i).every(y => Math.abs(y.bpm - 100) < 3));
+    assert.ok(back && back.t - 6 < 6, 'joined at ' + Math.round(100 * (1 + err)) + ' BPM: back within 3 BPM of 100 after ' + (back ? (back.t - 6).toFixed(1) + ' s' : 'never'));
+  }
 });

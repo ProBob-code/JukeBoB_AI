@@ -40,6 +40,7 @@
     const addInto = (a, b, w = 1) => { for (let i = 0; i < a.length; i++) a[i] += b[i] * w; };
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
     const gauss = (x, mu, sigma) => Math.exp(-0.5 * Math.pow((x - mu) / sigma, 2));
+    const middle = a => { const s = a.slice().sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 
     // Chord templates include a little energy at each tone's 3rd and 5th harmonics,
     // which is what real instruments put into a chromagram.
@@ -808,7 +809,7 @@
     const BAND_HZ = [150, 300, 600, 1200, 2400, 5000];
     const pct = (arr, q) => { const a = Array.from(arr).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : 0; };
     // how the Follower reads and steers (tuned on worker/test/jam-follow.test.mjs)
-    const FOLLOW = { win: 3.5, fast: 2, sub: 1.4, half: 0.7, rate: 0.06, gain: 0.7, odd: 0.12, agree: 0.1, kfSame: 0.2, kf: 0.06, limFast: 0.05, lim: 0.015, kp: 0.45 };
+    const FOLLOW = { win: 3.5, fast: 2, sub: 1.4, half: 0.7, rate: 0.06, gain: 0.7, odd: 0.12, agree: 0.1, kfSame: 0.06, kf: 0.03, limFast: 0.05, lim: 0.015, kp: 0.45, hold: 0.012 };
     class Follower {
         /** bpm: the tempo the beat starts at. lagHint: seconds from sending a sound to hearing it back in the mic. */
         constructor(sampleRate, o = {}) {
@@ -984,8 +985,15 @@
             if (a.ok) {
                 this.quiet = 0;
                 this.est.push(a.bpm);
-                if (this.est.length > 2) this.est.shift();
-                const tgt = this.est.reduce((x, y) => x + y, 0) / this.est.length, max = this.bpm * this.T.rate * dt;
+                if (this.est.length > 5) this.est.shift();
+                // a player who really changed tempo reads off to the same side three times running: follow
+                // them quickly (the last two readings). Otherwise they're steady: aim for the middle of the
+                // last few readings, and hold still while that is within a beat or so of where we are
+                const E3 = this.est.slice(-3), dz = this.bpm * this.T.hold;
+                const moved = E3.length === 3 && (E3.every(b => b > this.bpm + dz) || E3.every(b => b < this.bpm - dz));
+                let tgt = moved ? (E3[1] + E3[2]) / 2 : middle(this.est);
+                if (!moved && Math.abs(tgt - this.bpm) < dz) tgt = this.bpm;
+                const max = this.bpm * this.T.rate * dt;
                 let next = this.bpm + clamp((tgt - this.bpm) * this.T.gain, -max, max);
                 let err = a.err;
                 if (err != null && this.pred != null) {

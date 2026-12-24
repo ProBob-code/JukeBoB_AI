@@ -80,3 +80,46 @@ test('full songs play from the first phrase with something in it to the end of t
   assert.ok(h.in > 10 && h.in < 20, 'skips the quiet intro: ' + h.in);
   assert.ok(h.out > 180 - h.phSec - 0.1 && h.out <= 180, 'to the end: ' + h.out);
 });
+
+// six songs from slow to fast, the way a host's own mix of songs often is (crowd test 5)
+function spread() { return [[90, 'A minor', 0.3], [96, 'A minor', 0.35], [110, 'C minor', 0.5], [120, 'G minor', 0.6], [128, 'E minor', 0.75], [135, 'D minor', 0.85]].map(([bpm, key, busy]) => song({ bpm, key, busy })); }
+function library() { const lib = []; for (let i = 0; i < 30; i++) lib.push(song({ bpm: 80 + i * 2.2, key: ['A minor', 'C major', 'E minor', 'G major', 'D minor'][i % 5], busy: (i * 11 % 30) / 30, mine: false })); return lib; }
+
+test('the three night shapes give three different sets, each doing what its name and summary say', () => {
+  const mine = spread(), lib = library(), plan = vibe => DJ.planSet({ mine, lib, vibe, len: 150 });
+  const P = { party: plan('party'), chill: plan('chill'), peak: plan('peak') }, ids = v => P[v].items.map(x => x.id).join(',');
+  assert.notEqual(ids('party'), ids('chill')); assert.notEqual(ids('party'), ids('peak')); assert.notEqual(ids('chill'), ids('peak'));
+  const es = v => P[v].items.map(x => x.e), mid = a => a.slice().sort((x, y) => x - y)[(a.length - 1) >> 1];
+  // build up: the busiest of yours comes late, not last, and the summary says it comes down
+  const pe = es('party'), top = pe.indexOf(Math.max(...pe));
+  assert.ok(top >= pe.length / 2 && top < pe.length - 1, 'party peaks late, then comes down: ' + pe.join(' '));
+  assert.match(P.party.shape, /comes down a little/);
+  // chill: opens on a calm song, no peak-time fillers
+  const ce = es('chill');
+  assert.ok(ce[0] <= mid(ce), 'chill opens calm: ' + ce.join(' '));
+  assert.ok(P.chill.items.filter(x => x.filler).every(x => x.e <= 0.6), 'no busy fillers in a chill set');
+  assert.match(P.chill.shape, /^starts calm/);
+  // peak: opens and ends on busy songs, no calm fillers
+  const ke = es('peak');
+  assert.ok(ke[0] >= mid(ke) && ke[ke.length - 1] >= mid(ke), 'peak opens and ends big: ' + ke.join(' '));
+  assert.ok(P.peak.items.filter(x => x.filler).every(x => x.e >= 0.45), 'no calm fillers in a peak set');
+  assert.match(P.peak.shape, /^opens big/);
+});
+
+test('the key reason under each song talks about the two keys on its badges', () => {
+  for (const vibe of ['party', 'chill', 'peak']) {
+    const S = DJ.planSet({ mine: spread(), lib: library(), vibe, len: 150 });
+    S.items.forEach((it, i) => {
+      const nx = S.items[i + 1]; if (!it.mix || !/clash|next door|same key|relative/.test(it.mix.why)) return;
+      const F = DJ.fit(it, nx);
+      assert.ok(it.mix.why.includes(it.cam + ' and ' + F.kn) || it.mix.why.includes(it.cam + ', the same key') || it.mix.why.includes('in ' + it.cam), it.t + ' → ' + nx.t + ': names ' + it.cam + ' and ' + F.kn + ': ' + it.mix.why);
+      if (F.kn !== nx.cam) assert.ok(it.mix.why.includes('from ' + nx.cam + ' to ' + F.kn), 'says the speed change moves ' + nx.cam + ' to ' + F.kn + ': ' + it.mix.why);
+      const says = /next door/.test(it.mix.why) ? 'next door on the wheel' : /same key/.test(it.mix.why) ? 'same key' : /clash/.test(it.mix.why) ? null : 'relative';
+      assert.equal(says === 'relative' ? (F.rel || '').startsWith('relative') : F.rel === says, true, 'the reason agrees with the wheel: ' + it.mix.why);
+    });
+  }
+  // the crowd-test case: 5A into 6A, with 6A slowed 6% to 124 BPM, is a clash because 6A moves to 11A
+  const a = { id: 'a', t: 'City Run', bpm: 124, key: 'C minor', genre: 'Funk', e: 0.6 }, b = { id: 'b', t: 'Peak Hour', bpm: 132, key: 'G minor', genre: 'Funk', e: 0.7 };
+  const m = DJ.mixOf(a, b);
+  assert.match(m.why, /Peak Hour plays 6\.1% slower to match, which moves it from 6A to 11A\. 5A and 11A clash/);
+});
