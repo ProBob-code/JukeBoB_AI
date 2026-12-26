@@ -809,7 +809,7 @@
     const BAND_HZ = [150, 300, 600, 1200, 2400, 5000];
     const pct = (arr, q) => { const a = Array.from(arr).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * q))] : 0; };
     // how the Follower reads and steers (tuned on worker/test/jam-follow.test.mjs)
-    const FOLLOW = { win: 3.5, fast: 2, sub: 1.4, half: 0.7, rate: 0.06, gain: 0.7, odd: 0.12, agree: 0.1, kfSame: 0.06, kf: 0.03, limFast: 0.05, lim: 0.015, kp: 0.45, hold: 0.012 };
+    const FOLLOW = { gccKeep: 0.6, gccZ: 14, win: 3.5, fast: 2, sub: 1.4, half: 0.7, rate: 0.06, gain: 0.7, odd: 0.12, agree: 0.1, kfSame: 0.06, kf: 0.03, limFast: 0.05, lim: 0.015, kp: 0.45, hold: 0.012 };
     class Follower {
         /** bpm: the tempo the beat starts at. lagHint: seconds from sending a sound to hearing it back in the mic. */
         constructor(sampleRate, o = {}) {
@@ -822,9 +822,15 @@
             for (let i = 0; i < this.N; i++) this.win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (this.N - 1));
             this.re = new Float32Array(this.N); this.im = new Float32Array(this.N);
             // per channel (0 mic, 1 the beat as sent): samples waiting, and band rises per frame
-            this.ch = [0, 1].map(() => ({ x: new Float32Array(this.N), fill: 0, acc: 0, cnt: 0, prev: new Float32Array(BAND_HZ.length), rise: [], frames: 0 }));
+            this.ch = [0, 1].map(() => ({ x: new Float32Array(this.N), fill: 0, acc: 0, cnt: 0, prev: new Float32Array(BAND_HZ.length), rise: [], frames: 0, ri: 0 }));
+            // the last ~3 seconds of the sound waves themselves, to time the beat's echo exactly (measureLag)
+            this.RAW = 32768; this.raw = [new Float32Array(this.RAW), new Float32Array(this.RAW)];
+            this.lagSec = null; this.lagEst = []; this.lagAt = -9; this.lagNew = false; this.gains = 0; this.hist = [];
+            this.gcc = null;
             // where each of our beats was sent, in frames (from marks: a silent pulse on every beat)
-            this.marks = []; this.at = 0; this.markHi = false;
+            this.marks = []; this.markBase = 0; this.at = 0; this.markHi = false;
+            // the player's strum next to each of our beats, as they go by: { id: which beat of ours, p: when the mic heard it, in frames }
+            this.strums = []; this.strumId = -1;
             this.keep = Math.round(this.fps * 9);
             this.lagHint = o.lagHint == null ? 0.05 : o.lagHint;
             this.bpm = o.bpm || 100;
@@ -846,16 +852,20 @@
                 this.markHi = hi;
             }
             this.at += mic.length;
-            while (this.marks.length && this.marks[0] < this.ch[1].frames - this.keep - 8) this.marks.shift();
-            for (let c = 0; c < 2; c++) {
-                const src = c ? ref : mic, C = this.ch[c], n = mic.length;
-                for (let i = 0; i < n; i++) {
-                    C.acc += src ? src[i] : 0;
-                    if (++C.cnt < f) continue;
-                    C.x[C.fill++] = C.acc / f; C.acc = 0; C.cnt = 0;
-                    if (C.fill === N) { this.frame(C); C.x.copyWithin(0, hop); C.fill = N - hop; }
-                }
+            while (this.marks.length && this.marks[0] < this.ch[1].frames - this.keep - 8) { this.marks.shift(); this.markBase++; }
+            const M = this.ch[0], R = this.ch[1], n = mic.length;
+            for (let i = 0; i < n; i++) {
+                M.acc += mic[i]; R.acc += ref ? ref[i] : 0;
+                if (++M.cnt < f) continue;
+                const a = M.acc / f, b = R.acc / f;
+                M.acc = 0; R.acc = 0; M.cnt = 0;
+                this.raw[0][M.ri++ & (this.RAW - 1)] = a; this.raw[1][R.ri++ & (this.RAW - 1)] = b;
+                this.frameIn(M, a); this.frameIn(R, b);
             }
+        }
+        frameIn(C, v) {
+            C.x[C.fill++] = v;
+            if (C.fill === this.N) { this.frame(C); C.x.copyWithin(0, this.hop); C.fill = this.N - this.hop; }
         }
         frame(C) {
             const { re, im, win, N, edges } = this;
@@ -871,6 +881,108 @@
             C.rise.push(rise); C.frames++;
             if (C.rise.length > this.keep) C.rise.shift();
         }
+        /**
+         * How late the beat comes back into the mic, in seconds, read from the sound waves themselves
+         * (GCC-PHAT: the two spectra multiplied, whitened, and turned back into a correlation). A guitar's
+         * waves never look like a drum's, so a player strumming right on the beat can't be taken for the
+         * echo, and the phone's own idea of its delay (often 100-250 ms out) doesn't matter. null: no echo.
+         */
+        measureLag() {
+            const W = this.RAW, N = W * 2, sr = this.sr, M = this.ch[0], R = this.ch[1];
+            if (Math.min(M.ri, R.ri) < W) return null;
+            const re1 = new Float32Array(N), im1 = new Float32Array(N), re2 = new Float32Array(N), im2 = new Float32Array(N);
+            let e1 = 0, e2 = 0;
+            for (let i = 0; i < W; i++) {
+                const a = this.raw[0][(M.ri - W + i) & (W - 1)], b = this.raw[1][(R.ri - W + i) & (W - 1)];
+                re1[i] = a; re2[i] = b; e1 += a * a; e2 += b * b;
+            }
+            if (e2 < 1e-7 * W || e1 < 1e-9 * W) return null;
+            fft(re1, im1); fft(re2, im2);
+            // only what a phone speaker plays: below 250 Hz is mostly the room and the player's low strings.
+            // Each reading is whitened, then added to the last ones: the echo adds up, the player averages out
+            const k0 = Math.round(250 * N / sr), k1 = Math.round(Math.min(4500, sr * 0.45) * N / sr);
+            const G = this.gcc || (this.gcc = { r: new Float32Array(N), i: new Float32Array(N) });
+            for (let k = 0; k < N; k++) {
+                const kk = k <= N / 2 ? k : N - k;
+                if (kk < k0 || kk > k1) { re1[k] = 0; im1[k] = 0; continue; }
+                const xr = re1[k] * re2[k] + im1[k] * im2[k], xi = im1[k] * re2[k] - re1[k] * im2[k], m = Math.hypot(xr, xi) || 1;
+                G.r[k] = this.T.gccKeep * G.r[k] + xr / m; G.i[k] = this.T.gccKeep * G.i[k] + xi / m;
+                re1[k] = G.r[k]; im1[k] = -G.i[k]; // conjugated, so a forward transform gives the inverse
+            }
+            fft(re1, im1);
+            const maxL = Math.min(W - 1, Math.round(0.6 * sr)), near = Math.round(0.004 * sr);
+            let best = -Infinity, bi = -1, s1 = 0, s2 = 0;
+            for (let L = 0; L <= maxL; L++) { const v = re1[L]; s1 += v; s2 += v * v; if (v > best) { best = v; bi = L; } }
+            let second = 0;
+            for (let L = 0; L <= maxL; L++) if (Math.abs(L - bi) > near && re1[L] > second) second = re1[L];
+            // how far the peak stands above the rest, in standard deviations: two unrelated sounds rarely pass 6
+            const mean = s1 / (maxL + 1), sd = Math.sqrt(Math.max(1e-30, s2 / (maxL + 1) - mean * mean));
+            this.lagZ = (best - mean) / sd;
+            if (this.lagZ < this.T.gccZ || best < 1.3 * second) return null;
+            const a = bi > 0 ? re1[bi - 1] : best, c = re1[bi + 1], den = a - 2 * best + c, frac = den ? 0.5 * (a - c) / den : 0;
+            return Math.max(0, (bi + Math.max(-0.5, Math.min(0.5, frac))) / sr);
+        }
+        /** Over the last few seconds: is the band with the player? drift: their tempo against ours; phase: how far apart the beats land. */
+        together() {
+            const H = this.hist.slice(-8), ok = H.filter(h => h.ok), es = H.filter(h => h.e != null).slice(-4).map(h => Math.abs(h.e));
+            if (H.length < 8 || ok.length < 6 || es.length < 3 || (this.lagSec == null && this.since < 9)) return { ok: false, drift: null, phase: es.length ? middle(es) : null };
+            const drift = middle(ok.map(h => h.b)) / this.bpm - 1, phase = middle(es), bands = H.map(h => h.band);
+            // and settled: the band's own tempo hasn't moved over those seconds (a player still slowing down isn't done)
+            const steady = Math.max(...bands) / Math.min(...bands) - 1 < 0.015;
+            return { ok: Math.abs(drift) < 0.012 && phase < 0.025 && steady && this.realign == null, drift, phase, steady };
+        }
+        /** Note the player's strum next to each of our beats whose surroundings are all in now (e: the mic, the beat's echo taken out). */
+        collect(e, n, base, sync) {
+            const P = 60 * this.fps / this.bpm, w = Math.round(P / 5);
+            this.sync = sync;
+            let top = 0;
+            for (let t = 0; t < n; t++) top = Math.max(top, e[t]);
+            this.marks.forEach((m, k) => {
+                const id = this.markBase + k, at = m - base + sync;
+                if (id <= this.strumId || at + w + 1 >= n) return;
+                this.strumId = id;
+                if (at - w < 1) return;
+                let bi = -1;
+                for (let t = Math.round(at - w); t <= Math.round(at + w); t++) if (bi < 0 || e[t] > e[bi]) bi = t;
+                if (bi <= 0 || bi >= n - 1 || e[bi] < top * 0.15) return;
+                const a = e[bi - 1], b = e[bi], c = e[bi + 1], den = a - 2 * b + c;
+                this.strums.push({ id, p: base + bi + (den ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0) });
+                if (this.strums.length > 40) this.strums.shift();
+            });
+        }
+        /**
+         * When you're together and it's about to stop listening: the player's tempo as exactly as it can be told,
+         * so the band doesn't drift once nobody is steering it. A straight line through the player's strums next to
+         * our last 12 seconds of beats is their tempo; where it says their next beat falls, against ours, is the
+         * timing still to close (nudge).
+         */
+        settle() {
+            const fps = this.fps, last = this.markBase + this.marks.length - 1, span = Math.round(12 * this.bpm / 60);
+            const pts = this.strums.filter(q => q.id > last - span);
+            const fit = Q => {
+                const mi = Q.reduce((s, q) => s + q.id, 0) / Q.length, mp = Q.reduce((s, q) => s + q.p, 0) / Q.length;
+                let sxy = 0, sxx = 0;
+                for (const q of Q) { sxy += (q.id - mi) * (q.p - mp); sxx += (q.id - mi) * (q.id - mi); }
+                const k = sxx ? sxy / sxx : 0;
+                return { k, at: i => mp + k * (i - mi) };
+            };
+            if (pts.length < 7) return { bpm: this.bpm, nudge: 0 };
+            // first a line a few strums taken from the wrong place (an upstroke, the beat's own echo) can't pull
+            // (the middle of the slopes between every two), then drop those and fit the rest
+            const ks = [];
+            for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++) ks.push((pts[b].p - pts[a].p) / (pts[b].id - pts[a].id));
+            const k0 = middle(ks), c0 = middle(pts.map(q => q.p - k0 * q.id));
+            const good = pts.filter(q => Math.abs(q.p - (c0 + k0 * q.id)) < 0.025 * fps);
+            if (good.length < 7) return { bpm: this.bpm, nudge: 0 };
+            let f;
+            f = fit(good);
+            const bpm = 60 * fps / f.k;
+            if (!(Math.abs(bpm / this.bpm - 1) < 0.03)) return { bpm: this.bpm, nudge: 0 };
+            this.bpm = bpm;
+            // where the player's line puts their beat with our last one, against where ours is heard
+            const d = this.marks.length ? (f.at(last) - this.marks[this.marks.length - 1] - (this.sync || 0)) / fps : 0;
+            return { bpm, nudge: clamp(d, -0.03, 0.03), n: good.length };
+        }
         /** What the mic says about the player right now. */
         read() {
             const fps = this.fps, B = BAND_HZ.length, M = this.ch[0].rise, R = this.ch[1].rise, n = Math.min(M.length, R.length);
@@ -883,17 +995,34 @@
             // our own beat's timing: its loudest hits (the kick, mostly), not every hat
             const rRaw = new Float32Array(n);
             if (sr) for (let t = 0; t < n; t++) { let v = 0; for (let b = 0; b < B; b++) v += R[t][b]; rRaw[t] = v; }
-            // 1. the beat in the mic: how late (frames) and how loud (per band)
-            if (sr && this.lags.length < 6) {
-                // look only near the delay the device reports: a player strumming in our rhythm a little off
-                // the beat also lines up with it, and must not be taken for the echo
-                const Lmin = Math.max(0, Math.round((this.lagHint - 0.045) * fps)), Lmax = Math.min(n - 1, Math.round((this.lagHint + 0.045) * fps));
+            // 1. the beat in the mic: how late, from the waves (every second until sure, then now and then in
+            // case the speakers change), and how loud per band
+            if (sr && this.since - this.lagAt >= (this.lagEst.length < 4 ? 1 : 6)) {
+                this.lagAt = this.since;
+                const l = this.measureLag();
+                if (l != null) {
+                    this.lagEst.push(l); if (this.lagEst.length > 5) this.lagEst.shift();
+                    const md = middle(this.lagEst), agree = this.lagEst.filter(x => Math.abs(x - md) < 0.006).length;
+                    if (agree >= 2 && (this.lagSec == null || Math.abs(md - this.lagSec) > 0.012)) {
+                        const was = this.lagSec != null ? this.lagSec : this.lagHint;
+                        this.realign = Math.abs(md - was) > 0.04 ? this.since : null;
+                        this.lagSec = md; this.lagNew = true; this.gains = 0; this.lag = -1;
+                    }
+                }
+            }
+            if (sr && (this.lagSec != null || this.lags.length < 6)) {
                 let best = -1, bl = 0;
-                for (let L = Lmin; L <= Lmax; L++) {
-                    let s = 0, mm = 0, rr = 0;
-                    for (let t = L; t < n; t++) { const a = m[t], b = r[t - L]; s += a * b; mm += a * a; rr += b * b; }
-                    const c = s / (Math.sqrt(mm * rr) || 1);
-                    if (c > best) { best = c; bl = L; }
+                if (this.lagSec != null) { bl = Math.min(n - 1, Math.round(this.lagSec * fps)); best = 1; }
+                else {
+                    // no clean measure yet: look only near the delay the device reports. A player strumming in our
+                    // rhythm a little off the beat also lines up with it, and must not be taken for the echo
+                    const Lmin = Math.max(0, Math.round((this.lagHint - 0.045) * fps)), Lmax = Math.min(n - 1, Math.round((this.lagHint + 0.045) * fps));
+                    for (let L = Lmin; L <= Lmax; L++) {
+                        let s = 0, mm = 0, rr = 0;
+                        for (let t = L; t < n; t++) { const a = m[t], b = r[t - L]; s += a * b; mm += a * a; rr += b * b; }
+                        const c = s / (Math.sqrt(mm * rr) || 1);
+                        if (c > best) { best = c; bl = L; }
+                    }
                 }
                 // the player only adds to the mic, so in each band the beat's own level is the low end of mic/beat where the beat hits
                 const g = [];
@@ -906,11 +1035,13 @@
                 for (let t = bl; t < n; t++) for (let b = 0; b < B; b++) { const mv = M[t][b] / sm[b]; tot += mv; share += Math.min(mv, g[b] * R[t - bl][b] / sm[b]); }
                 // a real echo of the beat shows at every one of its hits; a player in time only at some
                 if (best > 0.2 && share > 0.08 * tot) {
-                    this.lags.push(bl);
-                    this.gain = this.gain ? this.gain.map((v, b) => 0.7 * v + 0.3 * g[b]) : g;
+                    if (this.lagSec == null) this.lags.push(bl);
+                    this.gains++;
+                    this.gain = this.gain && this.gains > 1 ? this.gain.map((v, b) => 0.7 * v + 0.3 * g[b]) : g;
                 }
                 // use the first reading at once (until then the player can't be heard apart from the beat), then the middle one
-                if (this.lags.length) { if (this.lag < 0) this.echoAt = this.since; this.lag = this.lags.slice().sort((a, b) => a - b)[this.lags.length >> 1]; }
+                if (this.lagSec != null) { if (this.lag < 0) this.echoAt = this.since; this.lag = bl; }
+                else if (this.lags.length) { if (this.lag < 0) this.echoAt = this.since; this.lag = this.lags.slice().sort((a, b) => a - b)[this.lags.length >> 1]; }
             }
             // 2. take the beat away: what is left is the player
             const L = this.lag, e = new Float32Array(n);
@@ -923,6 +1054,7 @@
                 }
                 e[t] = v;
             }
+            this.collect(e, n, this.ch[1].frames - n, this.lagSec != null ? this.lagSec * fps : L >= 0 ? L : this.lagHint * fps);
             const W = Math.min(n, Math.round(fps * this.T.win)), from = n - W;
             let et = 0, mt = 0;
             for (let t = from; t < n; t++) { et += e[t]; mt += m[t]; }
@@ -963,7 +1095,7 @@
             }
             let err = null;
             if (ours >= 0 && top0(rRaw, f2, n) > 0 && gm.score > 0.22) {
-                const sync = L >= 0 ? L : this.lagHint * fps, P = 60 * fps / cur;
+                const sync = this.lagSec != null ? this.lagSec * fps : L >= 0 ? L : this.lagHint * fps, P = 60 * fps / cur;
                 let d = lastOnGrid(gm, f2, n) - ours - sync;
                 d = ((d % P) + P * 1.5) % P - P / 2;
                 // the player's in-between strums can be taken for the beat. When their off-beat is nearly as
@@ -981,7 +1113,11 @@
         step(dt) {
             this.since += dt;
             const a = this.read();
-            let nudge = 0;
+            let nudge = 0, heard = null;
+            const lagNew = this.lagNew;
+            // the beat's real delay was just measured: earlier timings were against the phone's guess. Start
+            // over, and let the next readings pull the band onto the player quickly
+            if (lagNew) { this.lagNew = false; if (this.realign != null) { this.pred = null; this.odd = null; this.echoAt = this.since; this.hist = []; this.strums = []; } }
             if (a.ok) {
                 this.quiet = 0;
                 this.est.push(a.bpm);
@@ -1007,14 +1143,21 @@
                     // a player who keeps landing late is slowing down (early: speeding up), before the tempo shows it
                     const P = 60 / this.bpm, same = this.pred != null && Math.sign(this.pred) === Math.sign(err) && Math.abs(err) > 0.03;
                     next *= 1 - clamp(err / P, -0.15, 0.15) * (same ? this.T.kfSame : this.T.kf);
-                    // pull in fast in the first seconds or while it keeps drifting one way, otherwise only small nudges
+                    // pull in fast in the first seconds or while it keeps drifting one way, otherwise only small nudges.
+                    // Clearly apart (more than 60 ms, twice believed): close most of the gap now, not over many seconds
                     const lim = this.since < 5 || this.since - (this.echoAt || 0) < 5 || same ? this.T.limFast : this.T.lim;
-                    nudge = clamp(err * this.T.kp, -lim, lim);
+                    if (this.realign != null && (this.since - this.realign > 6 || Math.abs(err) < 0.04)) this.realign = null;
+                    nudge = this.realign != null && Math.abs(err) > 0.06 && (same || this.pred == null) ? clamp(err * 0.8, -0.09, 0.09) : clamp(err * this.T.kp, -lim, lim);
                     this.pred = err - nudge;
+                    heard = err;
                 }
                 this.bpm = clamp(next, this.lo, this.hi);
             } else if (a.quiet) { this.quiet += dt; if (this.quiet > 2) this.pred = null; }
-            return { bpm: this.bpm, nudge, following: !!a.ok, quiet: this.quiet, echo: this.lag >= 0, conf: a.conf || 0 };
+            this.hist.push({ t: this.since, ok: !!a.ok, b: a.ok ? a.bpm : null, e: heard, band: this.bpm });
+            if (this.hist.length > 16) this.hist.shift();
+            const tg = this.together();
+            return { bpm: this.bpm, nudge, following: !!a.ok, quiet: this.quiet, echo: this.lag >= 0, conf: a.conf || 0,
+                lag: this.lagSec, lagNew, together: tg.ok, drift: tg.drift, phase: tg.phase };
         }
     }
 
@@ -1222,6 +1365,8 @@
         return m[p];
     }
     function drumHit(ctx, out, kit, v, t, vel) {
+        const S = SAMPLED.kit[kit] && sampled(ctx, 'kit', SAMPLED.kit[kit]);
+        if (S && hitSample(ctx, out, S, SAMPLED.kit[kit], v, t, vel)) return;
         if (!KIT_DIFF[kit] || !KIT_BASE[v]) { DRUMS[v](ctx, out, t, vel); return; }
         const src = ctx.createBufferSource(), g = ctx.createGain(), p = DRUM_PAN[v];
         src.buffer = drumBuf(ctx, kit, v);
@@ -1248,6 +1393,13 @@
         if (tone === 'glass') g.gain.setTargetAtTime(lvl * 0.55, t + atk, 0.4);
         g.gain.setTargetAtTime(0.0001, end, rel / 3);
         g.connect(out);
+        // a real string section or choir, when its recordings are in: each part comes in a moment after the last
+        const S = SAMPLED.pads[tone] && sampled(ctx, 'tonal', SAMPLED.pads[tone]);
+        if (S) {
+            g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(1, t); g.gain.setTargetAtTime(0.0001, end, rel / 3);
+            notes.forEach((m, i) => playSample(ctx, g, t + i * 0.018, S, SAMPLED.pads[tone], m, end - t, lvl, rel, { atk: atk * 0.8 }));
+            return;
+        }
         const lfo = (hz, depth, to, delay) => { // a slow wobble; vibrato fades in like a player's
             const o = ctx.createOscillator(), d = ctx.createGain(); o.frequency.value = hz;
             if (delay) { d.gain.setValueAtTime(0, t); d.gain.linearRampToValueAtTime(depth, t + delay); } else d.gain.value = depth;
@@ -1500,11 +1652,117 @@
         return c;
     }
 
+    // ================= Recorded instruments =================
+    // Real instruments, recorded note by note and hit by hit: frontend/samples, built by tools/build-samples.mjs
+    // from free libraries (who made them and their licences: samples/index.json, and the About page). A tone's
+    // recordings load the first time it's wanted; until they're in, its modelled voice above plays instead.
+    const SAMPLED = {
+        bass: { electric: 'electric', slap: 'slap', upright: 'upright' },
+        keys: { piano: 'piano', epiano: 'epiano', clav: 'clav', organ: 'organ', guitar: 'guitar', crunch: 'guitar' },
+        pads: { strings: 'strings', choir: 'choir' },
+        kit: { acoustic: 'acoustic', dusty: 'dusty' },
+    };
+    // levels that put each recording where its modelled voice sat in the mix (both rendered through the studio and measured)
+    const SAMPLE_GAIN = { piano: 0.58, epiano: 0.62, guitar: 0.74, electric: 2.2, upright: 2.1, slap: 2.4, clav: 0.26, organ: 0.53, strings: 1.8, choir: 2.6 };
+    const HIT_GAIN = {
+        acoustic: { k: 2, s: 2, c: 2, r: 0.8, h: 1.07, o: 1.5, y: 1.9, z: 0.35 },
+        dusty: { k: 2.1, s: 2.1, c: 2, r: 0.56, h: 0.24, o: 0.37, y: 0.37, z: 0.3 },
+    };
+    const SAMP = { base: null, idx: null, sets: new Map(), rr: {} };
+    try { const src = typeof document !== 'undefined' && document.currentScript && document.currentScript.src; if (src) SAMP.base = new URL('samples/', src).href; } catch (e) { /* no page: modelled voices only */ }
+    function sampleIndex() {
+        if (!SAMP.idx) SAMP.idx = fetch(SAMP.base + 'index.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
+        return SAMP.idx;
+    }
+    // one file, decoded, and where its sound really starts (AAC puts a little silence in front of it)
+    function decodeFile(ctx, f) {
+        return fetch(SAMP.base + f).then(r => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); })
+            .then(ab => new Promise((res, rej) => { const q = ctx.decodeAudioData(ab, res, rej); if (q && q.then) q.then(res, rej); }))
+            .then(buf => {
+                const x = buf.getChannelData(0);
+                let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+                let i = 0; while (i < x.length && Math.abs(x[i]) < pk * 0.02) i++;
+                return { buf, off: Math.max(0, i / buf.sampleRate - 0.002) };
+            });
+    }
+    /** Load a tone's recordings (kind 'tonal' or 'kit'). Resolves to them, or null when they can't be had. */
+    function loadSet(ctx, kind, id) {
+        if (!SAMP.base || SAMP.off || typeof fetch === 'undefined') return Promise.resolve(null);
+        const key = kind + ':' + id;
+        let S = SAMP.sets.get(key);
+        if (S && !(S.failed && Date.now() - S.failed > 30000)) return S.p;
+        S = { ready: false };
+        SAMP.sets.set(key, S);
+        S.p = sampleIndex().then(ix => {
+            const d = ix && (kind === 'kit' ? ix.kits : ix.tonal)[id];
+            if (!d) throw new Error('no ' + key);
+            if (kind === 'kit') {
+                const voices = {};
+                return Promise.all(Object.entries(d.voices).map(([v, layers]) => Promise.all(layers.map(row => Promise.all(row.map(f => decodeFile(ctx, f))))).then(L => { voices[v] = L; })))
+                    .then(() => { S.voices = voices; S.ready = true; return S; });
+            }
+            return Promise.all(d.notes.map(n => Promise.all(n.files.map(f => decodeFile(ctx, f.f).then(x => Object.assign(x, { loop: f.loop })))).then(files => ({ m: n.m, cents: n.cents || 0, files }))))
+                .then(notes => { S.notes = notes; S.layers = d.layers; S.ready = true; return S; });
+        }).catch(() => { S.failed = Date.now(); return null; });
+        return S.p;
+    }
+    /** A tone's recordings if they're in (and start loading them if not). */
+    function sampled(ctx, kind, id) {
+        if (!id || !SAMP.base || SAMP.off) return null;
+        const S = SAMP.sets.get(kind + ':' + id);
+        if (S && S.ready) return S;
+        loadSet(ctx, kind, id);
+        return null;
+    }
+    /** The recordings a track plays, for prepare() and offline renders. */
+    function setsFor(track) {
+        const out = [], b = SAMPLED.bass[toneOf(track, 'bass')], k = SAMPLED.keys[toneOf(track, 'keys')], p = SAMPLED.pads[toneOf(track, 'pads')], d = SAMPLED.kit[toneOf(track, 'kit')];
+        if (d) out.push(['kit', d]);
+        if (b) out.push(['tonal', b]);
+        if (k) out.push(['tonal', k]);
+        if (p) out.push(['tonal', p]);
+        return out;
+    }
+    /**
+     * One recorded note: the nearest one recorded, retuned to `midi` (and by how far off it was recorded).
+     * hard: the harder-played take. atk: fade in over this long (pads). mod: a node wobbling the pitch, in cents.
+     */
+    function playSample(ctx, out, t, S, set, midi, dur, v, release, o = {}) {
+        let n = S.notes[0];
+        for (const x of S.notes) if (Math.abs(x.m - midi) < Math.abs(n.m - midi)) n = x;
+        const f = n.files[Math.min(n.files.length - 1, o.hard ? 1 : 0)], rate = Math.pow(2, (midi - n.m) / 12 - n.cents / 1200);
+        const src = ctx.createBufferSource(), g = ctx.createGain(), end = t + Math.max(0.05, dur), lvl = v * (SAMPLE_GAIN[set] || 1), len = (f.buf.duration - f.off) / rate;
+        src.buffer = f.buf; src.playbackRate.value = rate;
+        if (f.loop) { src.loop = true; src.loopStart = f.off + f.loop[0]; src.loopEnd = f.off + f.loop[1]; }
+        if (o.mod && src.detune) o.mod.connect(src.detune);
+        if (o.atk) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(lvl, t + o.atk); } else g.gain.setValueAtTime(lvl, t);
+        if (f.loop || end < t + len) { g.gain.setValueAtTime(lvl, Math.max(end, t + (o.atk || 0))); g.gain.setTargetAtTime(0, Math.max(end, t + (o.atk || 0)), release / 3); }
+        src.connect(g); g.connect(out); src.start(t, f.off);
+        src.stop((f.loop ? end + (o.atk || 0) + release * 2.5 : Math.min(t + len, end + release * 2.5)) + 0.02);
+    }
+    /** One recorded drum hit: the take for how hard it's hit, a different one of those each time. */
+    function hitSample(ctx, out, S, kit, v, t, vel) {
+        const L = S.voices[v];
+        if (!L || !L.length) return false;
+        const li = L.length === 1 ? 0 : L.length === 2 ? (vel < 0.7 ? 0 : 1) : vel < 0.5 ? 0 : vel < 0.9 ? 1 : 2, row = L[li];
+        const k = SAMP.rr[kit + v] = ((SAMP.rr[kit + v] || 0) + 1) % row.length, f = row[k];
+        const src = ctx.createBufferSource(), g = ctx.createGain();
+        src.buffer = f.buf; src.playbackRate.value = 1 + rnd() * 0.004;
+        g.gain.value = Math.pow(clamp(vel, 0.05, 1.2), 1.2) * ((HIT_GAIN[kit] || {})[v] || 1);
+        src.connect(g); g.connect(out); src.start(t, f.off);
+        if (v === 'o') CHOKE.set(out, { g, t });
+        if (v === 'h') { const c = CHOKE.get(out); if (c && c.t < t) { c.g.gain.setTargetAtTime(0, t, 0.012); CHOKE.delete(out); } }
+        return true;
+    }
+
     // levels that put every tone at about the same loudness in the mix
     const BASS_GAIN = { electric: 0.5, slap: 0.46, upright: 0.62, sub: 0.42, synth: 0.5 };
     const KEYS_GAIN = { piano: 2.7, epiano: 1.25, clav: 1.9, organ: 2.4, guitar: 2.3, crunch: 1.1, pad: 1.1, synth: 1.4 };
     function bassNote(ctx, out, t, midi, dur, v, tone) {
-        tone = BASS_GAIN[tone] ? tone : 'electric'; v *= BASS_GAIN[tone];
+        tone = BASS_GAIN[tone] ? tone : 'electric';
+        const S = SAMPLED.bass[tone] && sampled(ctx, 'tonal', SAMPLED.bass[tone]);
+        if (S) { playSample(ctx, out, t, S, SAMPLED.bass[tone], midi, dur, 0.85 * v * BASS_GAIN[tone], 0.06, { hard: v > 0.84 }); return; }
+        v *= BASS_GAIN[tone];
         if (tone === 'synth') { // two detuned saws and a sub square through a squelchy resonant filter
             const f = mtof(midi), end = t + Math.max(0.08, dur);
             const lp = filt(ctx, 'lowpass', 2400, 7), g = ctx.createGain(), sh = ctx.createWaveShaper();
@@ -1525,6 +1783,16 @@
     function playKeys(ctx, out, t, notes, dur, v, tone, step) {
         if (!KEYS_GAIN[tone]) tone = 'piano';
         const n = notes.length, level = v * KEYS_GAIN[tone] / Math.sqrt(n);
+        const S = SAMPLED.keys[tone] && sampled(ctx, 'tonal', SAMPLED.keys[tone]);
+        if (tone === 'organ' && S) {
+            // the recorded organ, through the wobble of a spinning speaker, with its key click
+            const end = t + Math.max(0.06, dur), lfo = ctx.createOscillator(), vib = ctx.createGain();
+            lfo.frequency.value = 6.2; vib.gain.value = 7; lfo.connect(vib); lfo.start(t); lfo.stop(end + 0.3);
+            notes.forEach(m => playSample(ctx, out, t, S, 'organ', m, dur, level, 0.05, { mod: vib }));
+            const c = noiseSrc(ctx, t, 0.01), cg = envGain(ctx, t, 0.05 * level, 0.0005, 0.006);
+            chain(c, filt(ctx, 'bandpass', 2500, 1), cg, out);
+            return;
+        }
         if (tone === 'organ') {
             const end = t + Math.max(0.06, dur), g = ctx.createGain(), w = organWave(ctx), sh = ctx.createWaveShaper();
             // the wobble of a spinning speaker: a slow vibrato, its own for each chord so nothing is left running
@@ -1560,15 +1828,19 @@
             lfo.frequency.value = 4.2; d.gain.value = 0.4; lfo.connect(d); d.connect(pn.pan); lfo.start(t); lfo.stop(stopAt);
             pn.connect(out); dest = pn;
         }
-        if (tone === 'crunch') { // a small amp: drive, then a speaker cabinet's top-end roll-off
-            const sh = ctx.createWaveShaper(), cab = filt(ctx, 'lowpass', 3800, 0.9), g = ctx.createGain();
-            sh.curve = driveCurve(5); sh.oversample = '2x'; g.gain.value = 0.55;
-            sh.connect(cab); cab.connect(g); g.connect(out); dest = sh;
+        if (tone === 'crunch') { // a small amp: tighten the lows, drive, the amp's mid bark, then a speaker cabinet's top-end roll-off
+            const pre = filt(ctx, 'highpass', 110, 0.7), sh = ctx.createWaveShaper(), mid = ctx.createBiquadFilter(), cab = filt(ctx, 'lowpass', 4200, 0.8), g = ctx.createGain();
+            mid.type = 'peaking'; mid.frequency.value = 1600; mid.Q.value = 0.9; mid.gain.value = 4;
+            sh.curve = driveCurve(5); sh.oversample = '4x'; g.gain.value = 0.55;
+            pre.connect(sh); sh.connect(mid); mid.connect(cab); cab.connect(g); g.connect(out); dest = pre;
             // a live context keeps a connected amp alive: unplug it once the chord has rung out
             if (typeof OfflineAudioContext === 'undefined' || !(ctx instanceof OfflineAudioContext)) setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, (t - ctx.currentTime + dur + 1.5) * 1000);
         }
-        const order = up ? notes.slice().reverse() : notes;
-        order.forEach((m, i) => playBuf(ctx, dest, t + (gtr ? i * 0.011 : (i % 2) * 0.003), noteBuf(ctx, tone === 'crunch' ? 'guitar' : tone, m), dur, level * (gtr && up ? 0.8 : 1), tone === 'piano' ? 0.12 : tone === 'clav' ? 0.03 : 0.07));
+        const order = up ? notes.slice().reverse() : notes, rel = tone === 'piano' ? 0.12 : tone === 'clav' ? 0.03 : 0.07;
+        // a hand: a strum's strings a little unevenly apart, a chord's notes not quite together, the top one a touch louder
+        const at = i => t + (gtr ? i * 0.011 * (1 + 0.3 * rnd()) : (i % 2) * 0.003 + Math.abs(rnd()) * 0.004);
+        if (S) { order.forEach((m, i) => playSample(ctx, dest, at(i), S, SAMPLED.keys[tone], m, dur, level * (gtr && up ? 0.8 : 1) * (i === order.length - 1 && !gtr ? 1.12 : 1), rel, { hard: v > 0.4 && !(gtr && up) })); return; }
+        order.forEach((m, i) => playBuf(ctx, dest, at(i), noteBuf(ctx, tone === 'crunch' ? 'guitar' : tone, m), dur, level * (gtr && up ? 0.8 : 1), rel));
     }
 
     function voiceChord(chord, g, tone) {
@@ -1592,6 +1864,14 @@
 
     /** A quick taste of one tone: a little bass line, or one chord, played straight away. */
     function audition(ctx, out, part, tone, genre) {
+        const want = SAMPLED[part] && SAMPLED[part][tone], kind = part === 'kit' ? 'kit' : 'tonal';
+        if (want && SAMP.base && !sampled(ctx, kind, want)) {
+            Promise.race([loadSet(ctx, kind, want), new Promise(r => setTimeout(r, 2500))]).then(() => play(ctx, out, part, tone, genre));
+            return;
+        }
+        play(ctx, out, part, tone, genre);
+    }
+    function play(ctx, out, part, tone, genre) {
         const t = ctx.currentTime + 0.04, g = GENRES[genre] || GENRES.pop;
         if (part === 'kit') { ['k', 'h', 's', 'h', 'k', 'k', 's', 'o'].forEach((v, i) => drumHit(ctx, out, tone, v, t + i * 0.16, i % 2 ? 0.7 : 0.95)); return; }
         if (part === 'pads') { if (tone !== 'none') { playPad(ctx, out, t, { root: 0, quality: 'maj7' }, 1.2, 0.9, tone); playPad(ctx, out, t + 1.4, { root: 9, quality: 'min7' }, 1.2, 0.9, tone); } return; }
@@ -1612,10 +1892,11 @@
         const kit = toneOf(track, 'kit');
         if (KIT_DIFF[kit]) for (const v of Object.keys(KIT_BASE)) jobs.unshift(['drum:' + kit, v]);
         const seen = new Set(), todo = jobs.filter(([t, m]) => { const k = t + m; if (seen.has(k)) return false; seen.add(k); return true; });
-        return new Promise(res => {
+        const rec = setsFor(track).map(([kind, id]) => loadSet(ctx, kind, id));
+        return Promise.all(rec.concat([new Promise(res => {
             const next = () => { const t0 = Date.now(); while (todo.length && Date.now() - t0 < 12) { const [t, m] = todo.shift(); if (t.startsWith('drum:')) drumBuf(ctx, t.slice(5), m); else noteBuf(ctx, t, m); } if (todo.length) setTimeout(next, 0); else res(); };
             next();
-        });
+        })]));
     }
 
 
@@ -1819,7 +2100,7 @@
                     if (beatIn === 0) midi = root;
                     else if (beatIn === beatsIn - 1 && next) midi = 36 + next.root + (next.root % 2 ? -1 : 1); // chromatic approach
                     else midi = root + [third, 7, 12, 7][beatIn % 4];
-                    bassNote(ctx, bus(out, 'bass'), t, midi, stepDur * 3.6, 0.85, bt);
+                    bassNote(ctx, bus(out, 'bass'), Math.max(ctx.currentTime, t + human * 0.005 * rnd()), midi, stepDur * 3.6, 0.85 * (1 + human * 0.1 * rnd()), bt);
                 }
             } else {
                 const bp = bassPat(track, g), ch = bp[bar16];
@@ -1827,20 +2108,22 @@
                     let len = 1;
                     while (bar16 + len < n && bp[bar16 + len] === '.' && stepInChord + len < chordSteps) len++;
                     const off = { x: 0, f: 7, o: 12, t: third, 6: 9 }[ch] || 0;
-                    bassNote(ctx, bus(out, 'bass'), t, root + off, len * stepDur * 0.9, 0.85, bt);
+                    // a bass player's fingers: a few ms either side of the beat, some notes dug in harder
+                    bassNote(ctx, bus(out, 'bass'), Math.max(ctx.currentTime, t + human * 0.005 * rnd()), root + off, len * stepDur * 0.9, 0.85 * (1 + human * 0.1 * rnd()), bt);
                 }
             }
         }
 
         if (layers.keys && g.keys) {
             const kt = toneOf(track, 'keys'), notes = voiceChord(chord, g, kt), gtr = kt === 'guitar' || kt === 'crunch';
+            const kv = 1 + human * 0.1 * rnd(), kAt = Math.max(ctx.currentTime, t + human * 0.006 * rnd());
             if (g.keys.mode === 'pad' || kt === 'pad') {
                 // held chords; a guitar strums them again half way through a long chord
                 const half = gtr && chordSteps >= n && stepInChord === n / 2;
-                if (stepInChord === 0 || half) playKeys(ctx, bus(out, 'keys'), t, notes, (half || gtr && chordSteps >= n ? n / 2 : chordSteps) * stepDur, g.keys.vol, kt, half ? 2 : 0);
+                if (stepInChord === 0 || half) playKeys(ctx, bus(out, 'keys'), kAt, notes, (half || gtr && chordSteps >= n ? n / 2 : chordSteps) * stepDur, g.keys.vol * kv, kt, half ? 2 : 0);
             } else {
                 const ch = stabPat(track, g)[bar16];
-                if (ch && ch !== '.') playKeys(ctx, bus(out, 'keys'), t, notes, Math.max(g.keys.len, { piano: 0.18, epiano: 0.18, clav: 0.1, organ: 0.15, synth: 0.13 }[kt] || 0), g.keys.vol * (VEL[ch] || 0.8), kt, bar16);
+                if (ch && ch !== '.') playKeys(ctx, bus(out, 'keys'), kAt, notes, Math.max(g.keys.len, { piano: 0.18, epiano: 0.18, clav: 0.1, organ: 0.15, synth: 0.13 }[kt] || 0), g.keys.vol * (VEL[ch] || 0.8) * kv, kt, bar16);
             }
         }
 
@@ -1924,6 +2207,7 @@
         const loops = Math.max(2, Math.ceil(16 / loopDur));
         const sr = 44100;
         const ctx = new OfflineAudioContext(2, Math.ceil((loops * loopDur + 1) * sr), sr);
+        await Promise.all(setsFor(track).map(([kind, id]) => loadSet(ctx, kind, id)));
         const graph = buildGraph(ctx, ctx.destination, volume, Object.assign({}, fx || {}, { bpm: track.bpm }));
         for (const l of LAYERS) graph.bus[l].gain.value = mix && mix[l] != null ? mix[l] : 1;
         for (let i = 0; i < track.totalSteps * loops; i++) {
@@ -2229,8 +2513,10 @@
     }
 
     window.JamEngine = {
-        analyze, nextBeat, Follower, BeatEngine, GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster, TONES, DEFAULT_TONES, toneOf, prepare, audition,
+        analyze, nextBeat, Follower, BeatEngine, loadSamples: (ctx, track) => Promise.all(setsFor(track).map(([kind, id]) => loadSet(ctx, kind, id))), sampleCredits: () => (SAMP.base ? sampleIndex().then(ix => (ix ? ix.credits : [])) : Promise.resolve([])), GENRES, NOTE_NAMES, renderLoopWav, chordName, scheduleStep, swingOffset, buildMaster, TONES, DEFAULT_TONES, toneOf, prepare, audition,
         buildGraph, FX_DEFAULT, METERS, GENRE_BPM, parsePrompt, makeTrack, setKey, setMeter, setChords, diatonicChords, degreeIn,
+        // for tests: the modelled voices only (false), or the recordings when they're in (true)
+        _samples: on => { SAMP.off = !on; },
         // for tests: render one drum hit or note without Web Audio
         _render: { drum: (kit, v, sr) => { const o = Object.assign({}, KIT_BASE[v], (KIT_DIFF[kit] || {})[v] || {}); return DRUM_RENDER[o.kind](sr, o); }, note: (tone, midi, sr) => RENDER[tone](sr, mtof(midi), midi) },
     };
