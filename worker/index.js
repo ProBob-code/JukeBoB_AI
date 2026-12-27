@@ -4,6 +4,7 @@
 //   /ws/v1/party/X   the live party room, one PartyRoom Durable Object per party (party.js)
 //   SongPrint        what each song sounds like, learned at parties (prints.js)
 //   the corpus       registering songs and the admin's review (corpus.js, docs/CORPUS.md)
+//   email()          mail to hello@, privacy@ and legal@ for the admin Inbox (inbox.js)
 //   anything else    the static site
 //
 // Keys are Worker variables or secrets (dashboard > Settings > Variables and secrets); a feature
@@ -16,6 +17,7 @@ import { ApiError, musicSearch, searchOn } from './music.js';
 import { nameThatSong } from './prints.js';
 import { clearPrint, corpusSongs, isStaff, mySongs, overview, registerSong, review, songPrint, submissions } from './corpus.js';
 import { fromB64 } from '../frontend/fingerprint.js';
+import { inboxAct, inboxGet, inboxList, inboxNew, receive } from './inbox.js';
 import { clearTest, createOrder, payInfo, paymentsOn, payMode, paymentsOverview, requestRefund, verifyPayment, webhook } from './payments.js';
 
 export { PartyRoom } from './party.js';
@@ -303,21 +305,25 @@ route('DELETE', '/api/v1/admin/songs/' + SID + '/print', async (env, request, ur
   return clearPrint(env, u, m[1], str(url.searchParams.get('reason')).slice(0, 300));
 });
 
+route('GET', '/api/v1/admin/inbox', async (env, request, url) => { await needStaff(env, request); return inboxList(env, url); });
+route('GET', '/api/v1/admin/inbox/([0-9]{1,12})', async (env, request, url, m) => { await needStaff(env, request); return inboxGet(env, +m[1]); });
+route('POST', '/api/v1/admin/inbox/([0-9]{1,12})', async (env, request, url, m) => { await needStaff(env, request); return inboxAct(env, +m[1], await body(request)); });
 route('GET', '/api/v1/admin/payments', async (env, request) => { await needStaff(env, request); return paymentsOverview(env); });
 route('POST', '/api/v1/admin/payments/clear-test', async (env, request) => { await needStaff(env, request); return clearTest(env); });
 route('GET', '/api/v1/admin/overview', async (env, request) => {
   await needStaff(env, request);
   const db = env.DB;
-  const [live, users, held] = await Promise.all([
+  const [live, users, held, mail] = await Promise.all([
     db.prepare('SELECT * FROM parties WHERE ended = 0 AND host_online = 1').all(),
     db.prepare('SELECT COUNT(*) AS n FROM users').first(),
     db.prepare('SELECT COALESCE(SUM(amt), 0) AS n FROM holds').first(),
+    inboxNew(db),
   ]);
   const parties = [];
   for (const p of live.results) parties.push(await publicParty(db, p));
   return {
     live_parties: live.results.length, guests_online: live.results.reduce((s, p) => s + p.guests_online, 0),
-    users: users.n, parties, coins_on_hold: held.n,
+    users: users.n, parties, coins_on_hold: held.n, inbox_new: mail,
   };
 });
 
@@ -374,5 +380,7 @@ export default {
       return json({ detail: 'Something went wrong on our side. Try again.' }, 500);
     }
   },
+  // Email Routing: hello@, privacy@ and legal@jukebobs.com are sent to this Worker
+  async email(message, env) { await receive(message, env); },
 };
 
