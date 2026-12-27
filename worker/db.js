@@ -81,6 +81,14 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS fp_index (h INTEGER NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS fp_index_h ON fp_index (h)`,
   `CREATE INDEX IF NOT EXISTS fp_index_sid ON fp_index (sid)`,
+  // mail to hello@, privacy@ and legal@ for the admin console's Inbox (inbox.js); status: new, read
+  // or done. Kept 12 months at most.
+  `CREATE TABLE IF NOT EXISTS inbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, box TEXT NOT NULL, from_addr TEXT NOT NULL, from_name TEXT NOT NULL DEFAULT '',
+    reply_to TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', files TEXT NOT NULL DEFAULT '[]',
+    size INTEGER NOT NULL DEFAULT 0, dmarc TEXT NOT NULL DEFAULT '', msgid TEXT NOT NULL DEFAULT '', forwarded INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'new')`,
+  `CREATE INDEX IF NOT EXISTS inbox_t ON inbox (t)`,
 ];
 
 let ready = null;

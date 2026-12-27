@@ -730,3 +730,55 @@ test('the website is still served', async () => {
   assert.match(r.headers.get('content-type'), /text\/html/);
   assert.equal((await call('GET', '/api/nope')).status, 404);
 });
+
+// ---------------------------------------------------------------- the admin Inbox
+// wrangler dev hands a raw message to the Worker's email() handler at /cdn-cgi/handler/email
+async function mail(to, from, raw) {
+  const r = await fetch(BASE + '/cdn-cgi/handler/email?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to), { method: 'POST', body: raw.replace(/\n/g, '\r\n') });
+  assert.ok(r.status < 300, 'email handler answered ' + r.status);
+}
+
+test('mail to hello@ and privacy@ lands in the admin Inbox, staff only', async () => {
+  const stamp = Date.now();
+  await mail('hello@jukebobs.com', 'ravi@x.in', `From: Ravi Kumar <ravi@x.in>
+To: hello@jukebobs.com
+Subject: Can I host on Friday? ${stamp}
+Message-ID: <${stamp}@x.in>
+Content-Type: text/plain; charset=utf-8
+
+Hi team,
+can I host a party on Friday? — Ravi
+`);
+  await mail('privacy@jukebobs.com', 'priya@gmail.com', `From: Priya <priya@gmail.com>
+To: privacy@jukebobs.com
+Subject: Delete my data ${stamp}
+Message-ID: <p${stamp}@gmail.com>
+Content-Type: text/html; charset=utf-8
+
+<p>Please delete my account.</p>
+`);
+  const guest = (await pass('Inbox snooper', '#FF2E88')).token;
+  assert.equal((await call('GET', '/api/v1/admin/inbox', { token: guest })).status, 403);
+  const admin = await staffToken();
+  const all = (await call('GET', '/api/v1/admin/inbox', { token: admin })).j;
+  const hi = all.items.find((m) => m.subject === 'Can I host on Friday? ' + stamp);
+  const pr = all.items.find((m) => m.subject === 'Delete my data ' + stamp);
+  assert.ok(hi && pr, 'both messages listed');
+  assert.equal(hi.box, 'hello'); assert.equal(hi.from, 'ravi@x.in'); assert.equal(hi.name, 'Ravi Kumar'); assert.equal(hi.status, 'new');
+  assert.match(hi.snippet, /^Hi team, can I host a party on Friday\?/);
+  assert.equal(pr.box, 'privacy');
+  assert.ok((await call('GET', '/api/v1/admin/overview', { token: admin })).j.inbox_new >= 2);
+  // one mailbox at a time
+  const only = (await call('GET', '/api/v1/admin/inbox?box=privacy', { token: admin })).j.items;
+  assert.ok(only.length && only.every((m) => m.box === 'privacy'));
+  // opening a message marks it read; done moves it out of the open list
+  const full = (await call('GET', '/api/v1/admin/inbox/' + hi.id, { token: admin })).j;
+  assert.equal(full.body, 'Hi team,\ncan I host a party on Friday? — Ravi'); assert.equal(full.status, 'read');
+  assert.equal((await call('POST', '/api/v1/admin/inbox/' + hi.id, { token: admin, body: { action: 'done' } })).j.status, 'done');
+  assert.ok(!(await call('GET', '/api/v1/admin/inbox', { token: admin })).j.items.some((m) => m.id === hi.id));
+  assert.ok((await call('GET', '/api/v1/admin/inbox?show=done', { token: admin })).j.items.some((m) => m.id === hi.id));
+  assert.equal((await call('POST', '/api/v1/admin/inbox/' + hi.id, { token: guest, body: { action: 'delete' } })).status, 403);
+  assert.equal((await call('POST', '/api/v1/admin/inbox/' + pr.id, { token: admin, body: { action: 'delete' } })).j.status, 'deleted');
+  assert.equal((await call('GET', '/api/v1/admin/inbox/' + pr.id, { token: admin })).status, 404);
+  assert.equal((await call('POST', '/api/v1/admin/inbox/' + hi.id, { token: admin, body: { action: 'shred' } })).status, 400);
+});
